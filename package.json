@@ -1,0 +1,19 @@
+{
+  "name": "desktop-automation-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source, local-first desktop automation platform",
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev": "./scripts/dev.sh",
+    "dev:desktop": "pnpm --filter @dap/desktop dev",
+    "dev:tauri": "pnpm --filter @dap/desktop tauri dev",
+    "build": "./scripts/build.sh",
+    "build:desktop": "pnpm --filter @dap/desktop build",
+    "build:orchestrator": "./scripts/orchestrator.sh build",
+    "test": "./scripts/test.sh",
+    "format": "./scripts/format.sh",
+    "format:check": "./scripts/format.sh --check",
+    "lint": "pnpm --filter @dap/desktop lint"
+  }
+}

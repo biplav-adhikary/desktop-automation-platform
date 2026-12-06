@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: desktop-automation-orchestrator
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+orchestrator:
+  version: 0.1.0
+  security:
+    require-session-token: ${ORCHESTRATOR_REQUIRE_SESSION_TOKEN:true}
+    session-token: ${ORCHESTRATOR_SESSION_TOKEN:}
+    allowed-origins:
+      - tauri://localhost
+      - http://tauri.localhost
+      - https://tauri.localhost
