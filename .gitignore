@@ -1,0 +1,30 @@
+# macOS / Editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs and local secrets
+*.log
+.env
+.env.*
+!.env.example
+
+# Node / pnpm / Frontend
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/schemas/
+
+# Java / Maven
+services/orchestrator/target/
+*.class
+*.jar
+!services/orchestrator/.mvn/wrapper/maven-wrapper.jar
