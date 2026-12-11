@@ -10,3 +10,5 @@ Architecture, product, developer workflow, and decision documentation for the De
 - `decisions/` — Architecture Decision Records (ADRs):
   - [0001-local-backend-lifecycle-and-ipc.md](./decisions/0001-local-backend-lifecycle-and-ipc.md)
   - [0002-desktop-execution-engine-and-native-ipc.md](./decisions/0002-desktop-execution-engine-and-native-ipc.md)
+  - [0003-workflow-package-format-and-sqlite-persistence.md](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)
+  - [0004-desktop-ui-design-system.md](./decisions/0004-desktop-ui-design-system.md)

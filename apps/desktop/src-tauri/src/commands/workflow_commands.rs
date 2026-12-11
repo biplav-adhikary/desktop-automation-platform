@@ -1,0 +1,371 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use reqwest::Method;
+use serde::Serialize;
+
+use crate::state::AppState;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedFolder {
+    pub label: String,
+    pub path: String,
+}
+
+#[tauri::command]
+pub async fn list_workflows(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<serde_json::Value, String> {
+    state
+        .backend
+        .relay_request(Method::GET, "/api/v1/workflows", None)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_workflow(
+    state: tauri::State<'_, Arc<AppState>>,
+    workflow_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&workflow_id, "workflowId")?;
+    state
+        .backend
+        .relay_request(Method::GET, &format!("/api/v1/workflows/{clean_id}"), None)
+        .await
+}
+
+#[tauri::command]
+pub async fn start_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    payload: serde_json::Value,
+    async_mode: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let is_async = async_mode.unwrap_or(true);
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions?async={is_async}"),
+            Some(&payload),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn list_executions(
+    state: tauri::State<'_, Arc<AppState>>,
+    limit: Option<usize>,
+) -> Result<serde_json::Value, String> {
+    let safe_limit = limit.unwrap_or(20).clamp(1, 200);
+    state
+        .backend
+        .relay_request(
+            Method::GET,
+            &format!("/api/v1/executions?limit={safe_limit}"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn get_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(Method::GET, &format!("/api/v1/executions/{clean_id}"), None)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_execution_plan(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::GET,
+            &format!("/api/v1/executions/{clean_id}/plan"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn decide_approval(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+    approval_id: String,
+    payload: serde_json::Value,
+    async_mode: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let clean_exec = validate_path_segment(&execution_id, "executionId")?;
+    let clean_appr = validate_path_segment(&approval_id, "approvalId")?;
+    let is_async = async_mode.unwrap_or(true);
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_exec}/approvals/{clean_appr}?async={is_async}"),
+            Some(&payload),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn pause_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_id}/pause"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn resume_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_id}/resume"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn cancel_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_id}/cancel"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn undo_execution(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_id}/undo"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn get_execution_events(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+    after_sequence: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    let seq = after_sequence.unwrap_or(0);
+    state
+        .backend
+        .relay_request(
+            Method::GET,
+            &format!("/api/v1/executions/{clean_id}/events?afterSequence={seq}"),
+            None,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn get_execution_journal(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    state
+        .backend
+        .relay_request(
+            Method::GET,
+            &format!("/api/v1/executions/{clean_id}/journal"),
+            None,
+        )
+        .await
+}
+
+/// Returns read-only suggested user folders (`~/Downloads`, `~/Desktop`, `~/Documents`) so users
+/// can select common directories cleanly without hardcoding OS paths inside React.
+#[tauri::command]
+pub async fn get_suggested_folders() -> Result<Vec<SuggestedFolder>, String> {
+    let Some(home) = resolve_home_dir() else {
+        return Ok(Vec::new());
+    };
+    let candidates = ["Downloads", "Desktop", "Documents"];
+    let mut folders = Vec::new();
+    for label in candidates {
+        let dir = home.join(label);
+        if dir.is_dir() {
+            folders.push(SuggestedFolder {
+                label: label.to_string(),
+                path: dir.to_string_lossy().to_string(),
+            });
+        }
+    }
+    Ok(folders)
+}
+
+/// Opens the native OS folder picker dialog and returns the canonicalized UTF-8 directory path,
+/// or `Ok(None)` if the user cancelled.
+#[tauri::command]
+pub async fn pick_directory(initial_path: Option<String>) -> Result<Option<String>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title("Select Folder");
+    if let Some(dir) = resolve_initial_directory(initial_path.as_deref()) {
+        dialog = dialog.set_directory(dir);
+    }
+
+    match dialog.pick_folder().await {
+        Some(handle) => canonicalize_selected_path(handle.path()).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Opens the native OS file picker dialog and returns the canonicalized UTF-8 file path,
+/// or `Ok(None)` if the user cancelled.
+#[tauri::command]
+pub async fn pick_file(initial_path: Option<String>) -> Result<Option<String>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title("Select File");
+    if let Some(dir) = resolve_initial_directory(initial_path.as_deref()) {
+        dialog = dialog.set_directory(dir);
+    }
+
+    match dialog.pick_file().await {
+        Some(handle) => canonicalize_selected_path(handle.path()).map(Some),
+        None => Ok(None),
+    }
+}
+
+fn resolve_home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+fn expand_tilde(raw: &str) -> PathBuf {
+    if let Some(home) = resolve_home_dir() {
+        if raw == "~" {
+            return home;
+        }
+        if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+            return home.join(rest);
+        }
+    }
+    PathBuf::from(raw)
+}
+
+fn resolve_initial_directory(initial_path: Option<&str>) -> Option<PathBuf> {
+    let trimmed = initial_path?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let candidate = expand_tilde(trimmed);
+    if candidate.is_dir() {
+        return Some(candidate);
+    }
+
+    candidate
+        .parent()
+        .filter(|parent| parent.is_dir())
+        .map(Path::to_path_buf)
+}
+
+fn canonicalize_selected_path(path: &Path) -> Result<String, String> {
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|err| format!("Selected path could not be resolved: {err}"))?;
+    canonical
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "Selected path contains non-UTF-8 characters.".to_string())
+}
+
+fn validate_path_segment<'a>(raw: &'a str, name: &str) -> Result<&'a str, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+    {
+        return Err(format!("Invalid {name} segment."));
+    }
+    Ok(trimmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_initial_directory_handles_empty_and_missing_paths() {
+        assert_eq!(resolve_initial_directory(None), None);
+        assert_eq!(resolve_initial_directory(Some("")), None);
+        assert_eq!(resolve_initial_directory(Some("   ")), None);
+        assert_eq!(
+            resolve_initial_directory(Some("/nonexistent-dap-root/sub/leaf")),
+            None
+        );
+    }
+
+    #[test]
+    fn resolve_initial_directory_handles_existing_dir_file_and_partial_child() {
+        let temp_dir = std::env::temp_dir().join(format!("dap-picker-test-{}", std::process::id()));
+        std::fs::create_dir_all(&temp_dir).expect("create temp test dir");
+        let file_path = temp_dir.join("sample.txt");
+        std::fs::write(&file_path, "test").expect("write temp test file");
+
+        assert_eq!(
+            resolve_initial_directory(Some(temp_dir.to_str().unwrap())),
+            Some(temp_dir.clone())
+        );
+        assert_eq!(
+            resolve_initial_directory(Some(file_path.to_str().unwrap())),
+            Some(temp_dir.clone())
+        );
+        let missing_child = temp_dir.join("not-created-yet");
+        assert_eq!(
+            resolve_initial_directory(Some(missing_child.to_str().unwrap())),
+            Some(temp_dir.clone())
+        );
+
+        let canonical_dir = canonicalize_selected_path(&temp_dir).expect("canonical dir");
+        let canonical_file = canonicalize_selected_path(&file_path).expect("canonical file");
+        assert!(Path::new(&canonical_dir).is_dir());
+        assert!(Path::new(&canonical_file).is_file());
+        assert!(canonicalize_selected_path(&missing_child).is_err());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+}

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 96 832 832" width="512" height="512" fill="none">
+  <defs>
+    <!-- Continuous squircle filling favicon viewport cleanly -->
+    <clipPath id="squircle-clip">
+      <path d="M 332,100 L 692,100 C 859,100 924,165 924,332 L 924,692 C 924,859 859,924 692,924 L 332,924 C 165,924 100,859 100,692 L 100,332 C 100,165 165,100 332,100 Z" />
+    </clipPath>
+
+    <clipPath id="bolt-clip">
+      <path d="M 560.7,260.8 Q 571.0,248.0 568.5,264.2 L 538.9,461.6 Q 537.0,474.0 549.5,474.0 L 672.0,474.0 Q 690.0,474.0 678.7,488.4 L 463.3,763.2 Q 453.0,776.0 455.5,759.8 L 485.1,562.4 Q 487.0,550.0 474.5,550.0 L 352.0,550.0 Q 334.0,550.0 345.3,535.6 Z" />
+    </clipPath>
+
+    <linearGradient id="bg-base" x1="150" y1="100" x2="874" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2342" />
+      <stop offset="36%" stop-color="#131629" />
+      <stop offset="74%" stop-color="#0C0E1A" />
+      <stop offset="100%" stop-color="#080910" />
+    </linearGradient>
+
+    <radialGradient id="aurora-indigo" cx="300" cy="240" r="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.44" />
+      <stop offset="46%" stop-color="#4F46E5" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#4F46E5" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="aurora-emerald" cx="755" cy="780" r="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.32" />
+      <stop offset="50%" stop-color="#06B6D4" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="orbit-stroke" x1="240" y1="260" x2="784" y2="764" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5B4FC" stop-opacity="0.56" />
+      <stop offset="34%" stop-color="#6366F1" stop-opacity="0.18" />
+      <stop offset="66%" stop-color="#2DD4BF" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.58" />
+    </linearGradient>
+
+    <linearGradient id="bolt-main" x1="370" y1="265" x2="640" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" />
+      <stop offset="22%" stop-color="#A5B4FC" />
+      <stop offset="46%" stop-color="#6366F1" />
+      <stop offset="68%" stop-color="#22D3EE" />
+      <stop offset="88%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+
+    <linearGradient id="bolt-upper-facet" x1="415" y1="255" x2="535" y2="545" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56" />
+      <stop offset="55%" stop-color="#C7D2FE" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.02" />
+    </linearGradient>
+
+    <linearGradient id="bolt-lower-facet" x1="650" y1="485" x2="465" y2="770" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#10B981" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#059669" stop-opacity="0.22" />
+    </linearGradient>
+
+    <linearGradient id="squircle-rim" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52" />
+      <stop offset="14%" stop-color="#E0E7FF" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#818CF8" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#6EE7B7" stop-opacity="0.22" />
+    </linearGradient>
+
+    <radialGradient id="node-indigo" cx="42%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="42%" stop-color="#A5B4FC" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </radialGradient>
+
+    <radialGradient id="node-emerald" cx="42%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="42%" stop-color="#6EE7B7" />
+      <stop offset="100%" stop-color="#059669" />
+    </radialGradient>
+  </defs>
+
+  <path
+    d="M 332,100 L 692,100 C 859,100 924,165 924,332 L 924,692 C 924,859 859,924 692,924 L 332,924 C 165,924 100,859 100,692 L 100,332 C 100,165 165,100 332,100 Z"
+    fill="url(#bg-base)"
+  />
+
+  <g clip-path="url(#squircle-clip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#aurora-indigo)" />
+    <rect x="100" y="100" width="824" height="824" fill="url(#aurora-emerald)" />
+
+    <circle cx="512" cy="512" r="290" stroke="url(#orbit-stroke)" stroke-width="10" />
+
+    <circle cx="266.1" cy="358.3" r="36" fill="#0E1122" stroke="#A5B4FC" stroke-opacity="0.85" stroke-width="7" />
+    <circle cx="266.1" cy="358.3" r="20" fill="url(#node-indigo)" />
+
+    <circle cx="757.9" cy="665.7" r="36" fill="#0E1122" stroke="#6EE7B7" stroke-opacity="0.85" stroke-width="7" />
+    <circle cx="757.9" cy="665.7" r="20" fill="url(#node-emerald)" />
+
+    <path
+      d="M 560.7,260.8 Q 571.0,248.0 568.5,264.2 L 538.9,461.6 Q 537.0,474.0 549.5,474.0 L 672.0,474.0 Q 690.0,474.0 678.7,488.4 L 463.3,763.2 Q 453.0,776.0 455.5,759.8 L 485.1,562.4 Q 487.0,550.0 474.5,550.0 L 352.0,550.0 Q 334.0,550.0 345.3,535.6 Z"
+      fill="url(#bolt-main)"
+    />
+
+    <g clip-path="url(#bolt-clip)">
+      <polygon points="300,220 720,220 720,468 300,557" fill="url(#bolt-upper-facet)" />
+      <polygon points="300,557 720,468 720,800 300,800" fill="url(#bolt-lower-facet)" />
+    </g>
+
+    <path
+      d="M 332,102 L 692,102 C 857.5,102 922,166.5 922,332 L 922,692 C 922,857.5 857.5,922 692,922 L 332,922 C 166.5,922 102,857.5 102,692 L 102,332 C 102,166.5 166.5,102 332,102 Z"
+      stroke="url(#squircle-rim)"
+      stroke-width="8"
+    />
+  </g>
+</svg>
