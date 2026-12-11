@@ -49,11 +49,11 @@ PROPOSAL: Start as a single local product with three cooperating processes/modul
 | --- | --- | --- |
 | Product model | Confirmed | Open-source, local-first desktop automation platform with reusable workflows. |
 | MVP coverage | Confirmed | Ship one deterministic, one AI-powered, and one hybrid workflow. |
-| Desktop shell | Confirmed | Tauri 2 plus React and TypeScript. |
+| Desktop shell | Confirmed ([ADR-0004](./decisions/0004-desktop-ui-design-system.md)) | Tauri 2 + React/TypeScript with Tailwind CSS v4, shadcn/ui (Radix UI), Lucide React, Motion, selective React Bits accents, `@tanstack/react-query` (server/IPC state), and `zustand` (UI/chrome state). |
 | Native layer | Confirmed | Rust, initially focused on macOS native and accessibility integration. |
 | Orchestration | Confirmed | Local Java Spring Boot backend. |
 | Agent framework | Confirmed | LangChain4j, isolated behind domain contracts so it can be swapped later. |
-| Data store | Confirmed | SQLite for durable local application state. |
+| Data store | Confirmed ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | SQLite (`WAL` mode) accessed via Spring JDBC (`JdbcClient`) + `sqlite-jdbc` + Flyway migrations, with local `profile_id` tenancy and composite/partial indexes. |
 | Desktop engine | Confirmed | Accessibility-first, visual fallback, application APIs when appropriate. |
 | LLMs | Confirmed | Provider/model abstraction; BYO keys; recommendations rather than hard-coded model selection. |
 | Repository layout | Confirmed (MVP) | Monorepo (`apps/desktop`, `services/orchestrator`, `crates/native-interaction`, `docs/`, `specs/`, `scripts/`) with independently buildable modules. |
@@ -354,6 +354,7 @@ CONFIRMED: The MVP demonstrates the platform through one deterministic, one AI-p
 | 2. Native interaction foundation | macOS window/accessibility discovery, semantic element lookup/action, permission diagnostics, controlled test fixture app. |
 | 3. Workflow/runtime foundation | Package loader, registry, policy gate, execution journal, pause/cancel/approval, durable checkpoints. |
 | 4. Deterministic workflow | Example: Downloads tidy-up using explicit rules and folder/file scopes. Verify planned and actual moves; provide journal and safe retry. |
+| 4.5. Desktop UI foundation | Linear/Raycast/Arc-inspired design system (`shadcn/ui`, Tailwind CSS v4, Lucide, Motion, selective React Bits), first-time onboarding, huge workflow widget thumbnails, `⌘K` command palette, and Activity/Approvals center ([Spec 0004](../specs/features/0004-desktop-ui-foundation.md)). |
 | 5. AI-powered workflow | Example: Find and summarize relevant documents from a selected folder using a natural-language request. Require model selection/disclosure; return citations/paths and confidence. |
 | 6. Hybrid workflow | Example: Classify selected documents with AI, present a proposed organization plan, obtain approval, then move files deterministically and verify results. |
 | 7. Hardening and packaging | Crash recovery, permission denial paths, provider failures, end-to-end suite, signed local package, installation/onboarding. |
@@ -372,9 +373,9 @@ CONFIRMED: The MVP demonstrates the platform through one deterministic, one AI-p
 | --- | --- | --- |
 | Backend-to-Rust transport | Decided ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Loopback HTTP/JSON (`127.0.0.1:<ephemeral>`) via Axum with `X-Native-Token`. |
 | In-process vs companion native engine | Decided ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Host `crates/native-interaction` Axum server inside `apps/desktop/src-tauri` for MVP; extract standalone daemon only if headless-without-UI execution requires it. |
-| Workflow package execution format | Determines extensibility and trust boundary. | Begin with signed/first-party declarative packages plus built-in code nodes; defer arbitrary third-party executable plugins. |
+| Workflow package execution format | Decided ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | Declarative JSON packages (`workflows/<id>/workflow.json`) with built-in primitives (`TOOL`, `CONDITION`, `APPROVAL`, `VERIFY`, reserved `LLM`); defer untrusted executable plugins. |
 | Model recommendation inputs | Affects user trust and reproducibility. | Define transparent static capability rules first; add telemetry-based ranking only with explicit opt-in. |
-| Undo semantics | Important for user confidence but varies by capability. | Require every workflow to declare reversible, compensatable, or irreversible effects. |
+| Undo semantics | Decided ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | Every workflow declares `REVERSIBLE`, `COMPENSATABLE`, or `IRREVERSIBLE`; mutating actions are recorded in SQLite `action_journal` with compensation metadata. |
 | Repository topology | Decided (MVP) | Monorepo with independently buildable modules; revisit only if third-party SDK adoption warrants splitting. |
 | Data retention/privacy defaults | Affects user trust and disk usage. | Write a threat model and retention policy before visual capture or remote-model workflows ship. |
 

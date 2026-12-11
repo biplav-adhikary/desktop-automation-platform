@@ -1,0 +1,141 @@
+/* Semantic color & elevation tokens for Desktop Automation Platform (Spec 0004 / ADR-0004) */
+
+:root,
+.dark {
+  color-scheme: dark;
+
+  --bg-app: #0b0c0f;
+  --bg-sidebar: #0f1115;
+  --bg-surface: #14161b;
+  --bg-surface-hover: #1a1d24;
+  --bg-canvas: #101217;
+  --bg-elevated: #1c1f27;
+  --bg-input: #101217;
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text-primary: #f4f5f8;
+  --text-secondary: #9ca3b4;
+  --text-muted: #6e7689;
+
+  --accent-primary: #6366f1;
+  --accent-primary-hover: #818cf8;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --accent-border: rgba(99, 102, 241, 0.3);
+
+  --status-success: #22c55e;
+  --status-success-soft: rgba(34, 197, 94, 0.12);
+  --status-success-border: rgba(34, 197, 94, 0.28);
+  --status-warning: #f59e0b;
+  --status-warning-soft: rgba(245, 158, 11, 0.12);
+  --status-warning-border: rgba(245, 158, 11, 0.3);
+  --status-danger: #ef4444;
+  --status-danger-soft: rgba(239, 68, 68, 0.12);
+  --status-danger-border: rgba(239, 68, 68, 0.3);
+  --status-info: #38bdf8;
+  --status-info-soft: rgba(56, 189, 248, 0.12);
+  --status-info-border: rgba(56, 189, 248, 0.28);
+  --status-violet: #a78bfa;
+  --status-violet-soft: rgba(139, 92, 246, 0.15);
+  --status-violet-border: rgba(167, 139, 250, 0.3);
+
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-card-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-control: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.28);
+
+  --spotlight-color: rgba(99, 102, 241, 0.16);
+  --dot-grid-color: rgba(148, 163, 184, 0.16);
+  --radar-sweep: rgba(56, 189, 248, 0.32);
+  --overlay-backdrop: rgba(0, 0, 0, 0.62);
+
+  --thumb-glow-emerald: #10b981;
+  --thumb-glow-indigo: #6366f1;
+  --thumb-glow-sky: #38bdf8;
+  --thumb-glow-violet: #8b5cf6;
+  --thumb-glow-opacity: 0.22;
+
+  --aurora-color-1: #6366f1;
+  --aurora-color-2: #10b981;
+  --aurora-opacity-1: 0.2;
+  --aurora-opacity-2: 0.15;
+}
+
+.light {
+  color-scheme: light;
+
+  --bg-app: #f3f4f8;
+  --bg-sidebar: #e9ecf2;
+  --bg-canvas: #eef0f6;
+  --bg-surface: #fafbfd;
+  --bg-surface-hover: #f0f3f8;
+  --bg-elevated: #ffffff;
+  --bg-input: #ffffff;
+
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-default: rgba(15, 23, 42, 0.17);
+  --border-strong: rgba(15, 23, 42, 0.28);
+
+  --text-primary: #0b1220;
+  --text-secondary: #334155;
+  --text-muted: #4b5563;
+
+  --accent-primary: #4338ca;
+  --accent-primary-hover: #3730a3;
+  --accent-soft: #e0e7ff;
+  --accent-border: #818cf8;
+
+  --status-success: #047857;
+  --status-success-soft: #dcfce7;
+  --status-success-border: #34d399;
+  --status-warning: #b45309;
+  --status-warning-soft: #fef3c7;
+  --status-warning-border: #f59e0b;
+  --status-danger: #b91c1c;
+  --status-danger-soft: #fee2e2;
+  --status-danger-border: #f87171;
+  --status-info: #0369a1;
+  --status-info-soft: #e0f2fe;
+  --status-info-border: #38bdf8;
+  --status-violet: #6d28d9;
+  --status-violet-soft: #ede9fe;
+  --status-violet-border: #a78bfa;
+
+  --shadow-inset:
+    0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --shadow-card:
+    0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover:
+    0 6px 18px -4px rgba(15, 23, 42, 0.1), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+  --shadow-elevated:
+    0 12px 32px -4px rgba(15, 23, 42, 0.14),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  --shadow-control:
+    0 1px 2px rgba(15, 23, 42, 0.07), 0 0.5px 1px rgba(15, 23, 42, 0.04);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(67, 56, 202, 0.3);
+
+  --spotlight-color: rgba(79, 70, 229, 0.16);
+  --dot-grid-color: rgba(15, 23, 42, 0.19);
+  --radar-sweep: rgba(2, 132, 199, 0.42);
+  --overlay-backdrop: rgba(15, 23, 42, 0.38);
+
+  --thumb-glow-emerald: #059669;
+  --thumb-glow-indigo: #4f46e5;
+  --thumb-glow-sky: #0284c7;
+  --thumb-glow-violet: #7c3aed;
+  --thumb-glow-opacity: 0.32;
+
+  --aurora-color-1: #4f46e5;
+  --aurora-color-2: #059669;
+  --aurora-opacity-1: 0.24;
+  --aurora-opacity-2: 0.18;
+}

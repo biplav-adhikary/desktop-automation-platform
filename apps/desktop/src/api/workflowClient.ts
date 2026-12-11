@@ -1,0 +1,320 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type ExecutionMode = "DETERMINISTIC" | "AI_POWERED" | "HYBRID";
+export type ConnectivityRequirement =
+  "OFFLINE_CAPABLE" | "ONLINE_REQUIRED" | "EITHER";
+export type ReversibilityClass =
+  "REVERSIBLE" | "COMPENSATABLE" | "IRREVERSIBLE";
+
+export type ExecutionState =
+  | "QUEUED"
+  | "VALIDATING"
+  | "AWAITING_PERMISSION"
+  | "RUNNING"
+  | "AWAITING_APPROVAL"
+  | "PAUSED"
+  | "COMPENSATING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type InputFieldType =
+  | "TEXT"
+  | "NATURAL_LANGUAGE"
+  | "DIRECTORY"
+  | "FILE"
+  | "BOOLEAN"
+  | "SINGLE_SELECT"
+  | "MULTI_SELECT"
+  | "DATE_RANGE";
+
+export interface InputFieldDefinition {
+  name: string;
+  label: string;
+  type: InputFieldType;
+  required: boolean;
+  defaultValue?: unknown;
+  options?: string[];
+  description?: string;
+}
+
+export interface WorkflowSummary {
+  id: string;
+  version: string;
+  name: string;
+  description: string;
+  category: string;
+  executionMode: ExecutionMode;
+  connectivity: ConnectivityRequirement;
+  reversibility: ReversibilityClass;
+  requiredCapabilities: string[];
+}
+
+export interface WorkflowPackage extends WorkflowSummary {
+  schemaVersion: string;
+  inputSchema: {
+    fields: InputFieldDefinition[];
+  };
+  interactionConstraints: {
+    allowedStrategies: string[];
+    allowVisualControl: boolean;
+    pathScopeInputFields: string[];
+    allowedAppBundleIds: string[];
+  };
+}
+
+export interface FileTag {
+  tag: string;
+  source: string;
+  confidence: number;
+  detail: string;
+}
+
+export interface PlannedFileOperation {
+  opId: string;
+  sourcePath: string;
+  fileName: string;
+  proposedDestinationPath: string;
+  assignedCategory: string;
+  action: "MOVE" | "QUARANTINE_DUPLICATE" | "SKIP";
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  tags: FileTag[];
+  duplicateOf?: string | null;
+  sizeBytes: number;
+  reason: string;
+}
+
+export interface ProposedFolderNode {
+  category: string;
+  folderPath: string;
+  fileCount: number;
+  totalBytes: number;
+  opIds: string[];
+}
+
+export interface OrganizationPlan {
+  planId: string;
+  rootDirectory: string;
+  defaultLowConfidenceAction: string;
+  summary: {
+    totalScanned?: number;
+    regularFilesAnalyzed?: number;
+    plannedMoves?: number;
+    plannedMkdirs?: number;
+    duplicatesDetected?: number;
+    reclaimableDuplicateBytes?: number;
+    lowConfidenceCount?: number;
+    skippedActiveDownloads?: number;
+    warningsCount?: number;
+  };
+  directoriesToCreate: string[];
+  operations: PlannedFileOperation[];
+  lowConfidenceItems: PlannedFileOperation[];
+  proposedTree: ProposedFolderNode[];
+  skipped: Array<{
+    path?: string;
+    fileName?: string;
+    reasonCode?: string;
+    reasonText?: string;
+  }>;
+  warnings: Array<{
+    path?: string;
+    code?: string;
+    message?: string;
+  }>;
+}
+
+export interface ExecutionApprovalRecord {
+  id: string;
+  profileId: string;
+  executionId: string;
+  stepId: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  prompt: string;
+  impact?: {
+    plan?: OrganizationPlan;
+    [key: string]: unknown;
+  };
+  decisionNote?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export interface ExecutionResponse {
+  id: string;
+  profileId: string;
+  workflowId: string;
+  workflowVersion: string;
+  state: ExecutionState;
+  inputs: Record<string, unknown>;
+  scope: {
+    allowedAppBundleIds: string[];
+    allowedPaths: string[];
+  };
+  allowVisualControl: boolean;
+  currentStepId?: string | null;
+  checkpoint: Record<string, unknown>;
+  pendingApproval?: ExecutionApprovalRecord | null;
+  summary?: Record<string, unknown> | null;
+  error?: {
+    code?: string;
+    message?: string;
+    recoveryHint?: string;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+}
+
+export interface ExecutionEventRecord {
+  sequence: number;
+  profileId: string;
+  executionId: string;
+  state: ExecutionState;
+  type: string;
+  message: string;
+  stepId?: string | null;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ActionJournalRecord {
+  id: string;
+  profileId: string;
+  executionId: string;
+  stepId: string;
+  capabilityId: string;
+  effectClass: string;
+  reversibility: ReversibilityClass;
+  status: "PLANNED" | "RECORDED" | "COMPENSATED" | "COMPENSATION_FAILED";
+  requestSummary: Record<string, unknown>;
+  evidence?: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface SuggestedFolder {
+  label: string;
+  path: string;
+}
+
+export interface StartExecutionPayload {
+  workflowId: string;
+  workflowVersion?: string;
+  inputs: Record<string, unknown>;
+  grantedScope: {
+    allowedAppBundleIds: string[];
+    allowedPaths: string[];
+  };
+  allowVisualControl: boolean;
+}
+
+export interface ApprovalDecisionPayload {
+  decision: "APPROVE" | "REJECT";
+  note?: string;
+  overrides?: {
+    excludedOpIds?: string[];
+    categoryOverrides?: Record<string, string>;
+    lowConfidenceAction?: string;
+  };
+}
+
+export async function listWorkflows(): Promise<WorkflowSummary[]> {
+  return invoke<WorkflowSummary[]>("list_workflows");
+}
+
+export async function getWorkflow(
+  workflowId: string,
+): Promise<WorkflowPackage> {
+  return invoke<WorkflowPackage>("get_workflow", { workflowId });
+}
+
+export async function getSuggestedFolders(): Promise<SuggestedFolder[]> {
+  return invoke<SuggestedFolder[]>("get_suggested_folders");
+}
+
+export async function pickDirectory(
+  initialPath?: string,
+): Promise<string | null> {
+  return invoke<string | null>("pick_directory", {
+    initialPath: initialPath?.trim() ? initialPath.trim() : null,
+  });
+}
+
+export async function pickFile(initialPath?: string): Promise<string | null> {
+  return invoke<string | null>("pick_file", {
+    initialPath: initialPath?.trim() ? initialPath.trim() : null,
+  });
+}
+
+export async function startExecution(
+  payload: StartExecutionPayload,
+  asyncMode = true,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("start_execution", { payload, asyncMode });
+}
+
+export async function listExecutions(limit = 20): Promise<ExecutionResponse[]> {
+  return invoke<ExecutionResponse[]>("list_executions", { limit });
+}
+
+export async function getExecution(
+  executionId: string,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("get_execution", { executionId });
+}
+
+export async function decideApproval(
+  executionId: string,
+  approvalId: string,
+  payload: ApprovalDecisionPayload,
+  asyncMode = true,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("decide_approval", {
+    executionId,
+    approvalId,
+    payload,
+    asyncMode,
+  });
+}
+
+export async function pauseExecution(
+  executionId: string,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("pause_execution", { executionId });
+}
+
+export async function resumeExecution(
+  executionId: string,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("resume_execution", { executionId });
+}
+
+export async function cancelExecution(
+  executionId: string,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("cancel_execution", { executionId });
+}
+
+export async function undoExecution(
+  executionId: string,
+): Promise<ExecutionResponse> {
+  return invoke<ExecutionResponse>("undo_execution", { executionId });
+}
+
+export async function getExecutionEvents(
+  executionId: string,
+  afterSequence = 0,
+): Promise<ExecutionEventRecord[]> {
+  return invoke<ExecutionEventRecord[]>("get_execution_events", {
+    executionId,
+    afterSequence,
+  });
+}
+
+export async function getExecutionJournal(
+  executionId: string,
+): Promise<ActionJournalRecord[]> {
+  return invoke<ActionJournalRecord[]>("get_execution_journal", {
+    executionId,
+  });
+}

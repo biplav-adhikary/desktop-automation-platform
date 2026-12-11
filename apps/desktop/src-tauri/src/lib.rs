@@ -11,6 +11,11 @@ use crate::commands::backend_commands::{
     check_backend_health, get_backend_status, restart_backend,
 };
 use crate::commands::engine_commands::{get_engine_status, interrupt_control_lock};
+use crate::commands::workflow_commands::{
+    cancel_execution, decide_approval, get_execution, get_execution_events, get_execution_journal,
+    get_execution_plan, get_suggested_folders, get_workflow, list_executions, list_workflows,
+    pause_execution, pick_directory, pick_file, resume_execution, start_execution, undo_execution,
+};
 use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,7 +30,23 @@ pub fn run() {
             check_backend_health,
             restart_backend,
             get_engine_status,
-            interrupt_control_lock
+            interrupt_control_lock,
+            list_workflows,
+            get_workflow,
+            start_execution,
+            list_executions,
+            get_execution,
+            get_execution_plan,
+            decide_approval,
+            pause_execution,
+            resume_execution,
+            cancel_execution,
+            undo_execution,
+            get_execution_events,
+            get_execution_journal,
+            get_suggested_folders,
+            pick_directory,
+            pick_file
         ])
         .setup(|app| {
             let handle = app.handle().clone();

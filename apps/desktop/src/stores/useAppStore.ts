@@ -1,0 +1,167 @@
+import { create } from "zustand";
+import {
+  createJSONStorage,
+  persist,
+  type StateStorage,
+} from "zustand/middleware";
+import type { BackendStatusSnapshot } from "@/api/backendClient";
+import type { ExecutionMode } from "@/api/workflowClient";
+import type { AppNavView } from "@/components/layout/Sidebar";
+import type { ResolvedTheme, ThemePreference } from "@/hooks/useTheme";
+
+export type ModeFilter = "ALL" | ExecutionMode;
+
+const memoryFallback = new Map<string, string>();
+
+const safeLocalStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      if (
+        typeof window !== "undefined" &&
+        window.localStorage &&
+        typeof window.localStorage.getItem === "function"
+      ) {
+        return window.localStorage.getItem(name);
+      }
+    } catch {
+      // Fallback to in-memory store.
+    }
+    return memoryFallback.get(name) ?? null;
+  },
+  setItem: (name, value) => {
+    try {
+      if (
+        typeof window !== "undefined" &&
+        window.localStorage &&
+        typeof window.localStorage.setItem === "function"
+      ) {
+        window.localStorage.setItem(name, value);
+        return;
+      }
+    } catch {
+      // Fallback to in-memory store.
+    }
+    memoryFallback.set(name, value);
+  },
+  removeItem: (name) => {
+    try {
+      if (
+        typeof window !== "undefined" &&
+        window.localStorage &&
+        typeof window.localStorage.removeItem === "function"
+      ) {
+        window.localStorage.removeItem(name);
+        return;
+      }
+    } catch {
+      // Fallback to in-memory store.
+    }
+    memoryFallback.delete(name);
+  },
+};
+
+export interface AppStoreState {
+  // Persisted preferences
+  theme: ThemePreference;
+  sidebarCollapsed: boolean;
+  onboardingCompleted: boolean;
+  onboardingDismissedAt: string | null;
+
+  // Ephemeral UI / chrome state
+  activeView: AppNavView;
+  selectedWorkflowId: string | null;
+  selectedExecutionId: string | null;
+  modeFilter: ModeFilter;
+  offlineOnly: boolean;
+  commandPaletteOpen: boolean;
+  backendStatus: BackendStatusSnapshot | null;
+  backendIpcError: string | null;
+
+  // Actions
+  setTheme: (theme: ThemePreference) => void;
+  toggleTheme: (resolvedTheme: ResolvedTheme) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebar: () => void;
+  completeOnboarding: () => void;
+  replayOnboarding: () => void;
+  setActiveView: (view: AppNavView) => void;
+  openWorkflowConfig: (workflowId: string) => void;
+  openExecution: (executionId: string) => void;
+  setSelectedExecutionId: (executionId: string | null) => void;
+  setModeFilter: (filter: ModeFilter) => void;
+  toggleOfflineOnly: () => void;
+  resetFilters: () => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setBackendStatus: (snapshot: BackendStatusSnapshot | null) => void;
+  setBackendIpcError: (error: string | null) => void;
+}
+
+export const INITIAL_APP_STORE_STATE = {
+  theme: "dark" as ThemePreference,
+  sidebarCollapsed: false,
+  onboardingCompleted: false,
+  onboardingDismissedAt: null as string | null,
+  activeView: "home" as AppNavView,
+  selectedWorkflowId: null as string | null,
+  selectedExecutionId: null as string | null,
+  modeFilter: "ALL" as ModeFilter,
+  offlineOnly: false,
+  commandPaletteOpen: false,
+  backendStatus: null as BackendStatusSnapshot | null,
+  backendIpcError: null as string | null,
+};
+
+export const useAppStore = create<AppStoreState>()(
+  persist(
+    (set) => ({
+      ...INITIAL_APP_STORE_STATE,
+
+      setTheme: (theme) => set({ theme }),
+      toggleTheme: (resolvedTheme) =>
+        set({ theme: resolvedTheme === "dark" ? "light" : "dark" }),
+
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      toggleSidebar: () =>
+        set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+      completeOnboarding: () =>
+        set({
+          onboardingCompleted: true,
+          onboardingDismissedAt: new Date().toISOString(),
+        }),
+      replayOnboarding: () =>
+        set({
+          onboardingCompleted: false,
+          commandPaletteOpen: false,
+        }),
+
+      setActiveView: (activeView) => set({ activeView }),
+      openWorkflowConfig: (workflowId) =>
+        set({ selectedWorkflowId: workflowId, activeView: "config" }),
+      openExecution: (executionId) =>
+        set({ selectedExecutionId: executionId, activeView: "activity" }),
+      setSelectedExecutionId: (selectedExecutionId) =>
+        set({ selectedExecutionId }),
+
+      setModeFilter: (modeFilter) => set({ modeFilter }),
+      toggleOfflineOnly: () =>
+        set((state) => ({ offlineOnly: !state.offlineOnly })),
+      resetFilters: () => set({ modeFilter: "ALL", offlineOnly: false }),
+
+      setCommandPaletteOpen: (commandPaletteOpen) =>
+        set({ commandPaletteOpen }),
+      setBackendStatus: (backendStatus) => set({ backendStatus }),
+      setBackendIpcError: (backendIpcError) => set({ backendIpcError }),
+    }),
+    {
+      name: "dap.ui.store.v1",
+      storage: createJSONStorage(() => safeLocalStorage),
+      partialize: (state) => ({
+        theme: state.theme,
+        sidebarCollapsed: state.sidebarCollapsed,
+        onboardingCompleted: state.onboardingCompleted,
+        onboardingDismissedAt: state.onboardingDismissedAt,
+      }),
+    },
+  ),
+);

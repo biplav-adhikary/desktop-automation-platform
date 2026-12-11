@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 getrandom = "0.3"
 native-interaction = { path = "../../../crates/native-interaction" }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }

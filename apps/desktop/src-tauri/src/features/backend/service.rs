@@ -72,6 +72,24 @@ impl BackendLifecycleService {
             .await
     }
 
+    /// Forwards an authenticated REST request to the Spring Boot orchestrator on behalf of UI commands.
+    pub async fn relay_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
+        let (base_url, session_token) = {
+            let state = self.state.lock().await;
+            (state.base_url.clone(), state.session_token.clone())
+        };
+
+        let url = base_url.ok_or_else(|| "Orchestrator URL is not configured yet.".to_string())?;
+        self.http_client
+            .request_json(method, &url, path, session_token.as_deref(), body)
+            .await
+    }
+
     /// Starts the backend (or attaches in dev mode) and spawns the background health monitor loop.
     pub async fn start_and_monitor(self: Arc<Self>, app: AppHandle) {
         if let Err(err) = self.start(&app).await {

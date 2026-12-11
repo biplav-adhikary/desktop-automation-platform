@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui,
+      sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  kbd,
+  pre,
+  .font-mono {
+    font-family:
+      "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+      monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.dot-grid {
+  background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Curated React Bits: AmbientAurora */
+@keyframes dap-aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.06);
+  }
+}
+
+.dap-aurora-blob {
+  animation: dap-aurora-drift 14s ease-in-out infinite;
+}
+
+/* Curated React Bits: BlurText */
+@keyframes dap-blur-in {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.dap-blur-word {
+  display: inline-block;
+  opacity: 0;
+  animation: dap-blur-in 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Curated React Bits: SpotlightCard */
+.dap-spotlight-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.dap-spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 35%),
+    var(--spotlight-color),
+    transparent 65%
+  );
+}
+
+.dap-spotlight-card:hover::before {
+  opacity: 1;
+}
+
+.dap-spotlight-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dap-aurora-blob {
+    animation: none !important;
+  }
+
+  .dap-blur-word {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+
+  .dap-spotlight-card::before {
+    display: none;
+  }
+}

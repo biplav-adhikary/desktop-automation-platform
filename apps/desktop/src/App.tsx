@@ -1,18 +1,45 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import {
-  checkBackendHealth,
   getBackendStatus,
-  getEngineStatus,
-  interruptControlLock,
   isTauriRuntime,
-  restartBackend,
   subscribeBackendStatus,
-  type BackendStatusSnapshot,
-  type EngineStatusDto,
-} from "./api/backendClient";
-import { ConnectionStatusPanel } from "./components/ConnectionStatusPanel";
-import { EngineReadinessPanel } from "./components/EngineReadinessPanel";
-import { FixtureSandboxView } from "./components/FixtureSandboxView";
+} from "@/api/backendClient";
+import { AppShell } from "@/components/layout/AppShell";
+import { CommandPalette } from "@/components/layout/CommandPalette";
+import { ActivityView } from "@/features/execution/ActivityView";
+import { FixtureSandboxView } from "@/features/fixture/FixtureSandboxView";
+import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
+import { SettingsView } from "@/features/settings/SettingsView";
+import { SystemReadinessView } from "@/features/system/SystemReadinessView";
+import { WorkflowConfigView } from "@/features/workflows/WorkflowConfigView";
+import { WorkflowHomeView } from "@/features/workflows/WorkflowHomeView";
+import {
+  useCheckHealthMutation,
+  useEngineStatusQuery,
+  useInterruptControlLockMutation,
+  useRestartBackendMutation,
+} from "@/hooks/queries/useSystemQueries";
+import {
+  isActiveExecutionState,
+  useCancelExecutionMutation,
+  useDecideApprovalMutation,
+  useExecutionDetailQuery,
+  useExecutionEventsQuery,
+  useExecutionJournalQuery,
+  useExecutionsQuery,
+  usePauseExecutionMutation,
+  useResumeExecutionMutation,
+  useStartExecutionMutation,
+  useSuggestedFoldersQuery,
+  useUndoExecutionMutation,
+  useWorkflowDetailQuery,
+  useWorkflowsQuery,
+} from "@/hooks/queries/useWorkflowQueries";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useTheme } from "@/hooks/useTheme";
+import { queryKeys } from "@/lib/queryClient";
+import { useAppStore } from "@/stores/useAppStore";
 
 export function App() {
   const tauriAvailable = isTauriRuntime();
@@ -20,166 +47,318 @@ export function App() {
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("fixture") === "1";
 
-  const [status, setStatus] = useState<BackendStatusSnapshot | null>(null);
-  const [loading, setLoading] = useState<boolean>(tauriAvailable);
-  const [actionPending, setActionPending] = useState<boolean>(false);
-  const [ipcError, setIpcError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
 
-  const [engineStatus, setEngineStatus] = useState<EngineStatusDto | null>(
-    null,
-  );
-  const [engineLoading, setEngineLoading] = useState<boolean>(false);
-  const [engineError, setEngineError] = useState<string | null>(null);
+  // Global UI & app chrome state (Zustand + persist)
+  const onboardingCompleted = useAppStore((s) => s.onboardingCompleted);
+  const completeOnboarding = useAppStore((s) => s.completeOnboarding);
+  const replayOnboarding = useAppStore((s) => s.replayOnboarding);
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
+  const activeView = useAppStore((s) => s.activeView);
+  const setActiveView = useAppStore((s) => s.setActiveView);
+  const selectedWorkflowId = useAppStore((s) => s.selectedWorkflowId);
+  const openWorkflowConfig = useAppStore((s) => s.openWorkflowConfig);
+  const selectedExecutionId = useAppStore((s) => s.selectedExecutionId);
+  const openExecution = useAppStore((s) => s.openExecution);
+  const setSelectedExecutionId = useAppStore((s) => s.setSelectedExecutionId);
+  const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const backendStatus = useAppStore((s) => s.backendStatus);
+  const setBackendStatus = useAppStore((s) => s.setBackendStatus);
+  const backendIpcError = useAppStore((s) => s.backendIpcError);
+  const setBackendIpcError = useAppStore((s) => s.setBackendIpcError);
 
-  const refreshEngineStatus = useCallback(async () => {
-    setEngineLoading(true);
-    setEngineError(null);
-    try {
-      const next = await getEngineStatus();
-      setEngineStatus(next);
-    } catch (err) {
-      setEngineError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setEngineLoading(false);
-    }
-  }, []);
+  useKeyboardShortcuts({
+    onOpenCommandPalette: () => {
+      if (onboardingCompleted && !isFixtureMode) {
+        setCommandPaletteOpen(!useAppStore.getState().commandPaletteOpen);
+      }
+    },
+    onToggleSidebar: () => {
+      if (onboardingCompleted && !isFixtureMode) {
+        toggleSidebar();
+      }
+    },
+  });
 
+  // Subscribe to Tauri managed-backend lifecycle events and push into Zustand store
   useEffect(() => {
-    if (!tauriAvailable) {
-      return;
-    }
+    if (!tauriAvailable || isFixtureMode) return;
 
-    let cancelled = false;
+    let active = true;
     let unlisten: (() => void) | undefined;
 
-    void (async () => {
-      try {
-        unlisten = await subscribeBackendStatus((snapshot) => {
-          if (!cancelled) {
-            setStatus(snapshot);
-            setIpcError(null);
-            setLoading(false);
-          }
+    const handleSnapshot = (
+      snapshot: Awaited<ReturnType<typeof getBackendStatus>>,
+    ) => {
+      if (!active) return;
+      const prevHealthy =
+        useAppStore.getState().backendStatus?.state === "Healthy";
+      setBackendStatus(snapshot);
+      setBackendIpcError(null);
+      if (!prevHealthy && snapshot.state === "Healthy") {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.engineStatus,
         });
-        const initial = await getBackendStatus();
-        if (!cancelled) {
-          setStatus(initial);
-          setIpcError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setIpcError(err instanceof Error ? err.message : String(err));
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.workflows.all,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.executions.all,
+        });
       }
-    })();
+    };
+
+    getBackendStatus()
+      .then(handleSnapshot)
+      .catch((err) => {
+        if (!active) return;
+        setBackendIpcError(err instanceof Error ? err.message : String(err));
+      });
+
+    subscribeBackendStatus(handleSnapshot)
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch((err) => {
+        if (!active) return;
+        setBackendIpcError(err instanceof Error ? err.message : String(err));
+      });
 
     return () => {
-      cancelled = true;
+      active = false;
       unlisten?.();
     };
-  }, [tauriAvailable]);
-
-  const backendHealthy = status?.state === "Healthy";
-
-  useEffect(() => {
-    if (tauriAvailable && backendHealthy && !engineStatus && !engineLoading) {
-      void refreshEngineStatus();
-    }
   }, [
     tauriAvailable,
-    backendHealthy,
-    engineStatus,
-    engineLoading,
-    refreshEngineStatus,
+    isFixtureMode,
+    queryClient,
+    setBackendStatus,
+    setBackendIpcError,
   ]);
 
-  const handleRefresh = useCallback(async () => {
-    setActionPending(true);
-    setIpcError(null);
-    try {
-      const updated = await checkBackendHealth();
-      setStatus(updated);
-    } catch (err) {
-      setIpcError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setActionPending(false);
-    }
-  }, []);
+  const backendHealthy = tauriAvailable && backendStatus?.state === "Healthy";
 
-  const handleRestart = useCallback(async () => {
-    setActionPending(true);
-    setIpcError(null);
-    try {
-      const updated = await restartBackend();
-      setStatus(updated);
-      setEngineStatus(null);
-    } catch (err) {
-      setIpcError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setActionPending(false);
-    }
-  }, []);
+  // Server/IPC queries via TanStack Query
+  const engineStatusQuery = useEngineStatusQuery(
+    backendHealthy && !isFixtureMode,
+  );
+  const workflowsQuery = useWorkflowsQuery(backendHealthy && !isFixtureMode);
+  const suggestedFoldersQuery = useSuggestedFoldersQuery(
+    backendHealthy && !isFixtureMode,
+  );
+  const executionsQuery = useExecutionsQuery(backendHealthy && !isFixtureMode);
+  const selectedWorkflowQuery = useWorkflowDetailQuery(
+    selectedWorkflowId,
+    backendHealthy && !isFixtureMode && activeView === "config",
+  );
 
-  const handleInterruptControlLock = useCallback(async () => {
-    try {
-      const updatedLock = await interruptControlLock();
-      setEngineStatus((prev) =>
-        prev ? { ...prev, controlLock: updatedLock } : prev,
-      );
-    } catch (err) {
-      setEngineError(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
+  const executions = executionsQuery.data ?? [];
+  const effectiveExecutionId = selectedExecutionId ?? executions[0]?.id ?? null;
+
+  const executionDetailQuery = useExecutionDetailQuery(
+    effectiveExecutionId,
+    backendHealthy && !isFixtureMode && activeView === "activity",
+  );
+
+  const activeExecution =
+    executionDetailQuery.data ??
+    executions.find((item) => item.id === effectiveExecutionId) ??
+    null;
+
+  const eventsQuery = useExecutionEventsQuery(
+    activeExecution?.id ?? null,
+    activeExecution?.state,
+    backendHealthy && !isFixtureMode && activeView === "activity",
+  );
+
+  const journalQuery = useExecutionJournalQuery(
+    activeExecution?.id ?? null,
+    activeExecution?.state,
+    backendHealthy && !isFixtureMode && activeView === "activity",
+  );
+
+  // Mutations with automatic TanStack Query cache invalidation
+  const checkHealthMutation = useCheckHealthMutation();
+  const restartBackendMutation = useRestartBackendMutation();
+  const interruptLockMutation = useInterruptControlLockMutation();
+  const startExecutionMutation = useStartExecutionMutation();
+  const decideApprovalMutation = useDecideApprovalMutation();
+  const pauseMutation = usePauseExecutionMutation();
+  const resumeMutation = useResumeExecutionMutation();
+  const cancelMutation = useCancelExecutionMutation();
+  const undoMutation = useUndoExecutionMutation();
 
   if (isFixtureMode) {
     return (
-      <main className="app-shell">
-        <FixtureSandboxView />
-      </main>
+      <div className="min-h-screen bg-[var(--bg-app)] p-6 text-[var(--text-primary)]">
+        <div className="mx-auto max-w-2xl">
+          <FixtureSandboxView />
+        </div>
+      </div>
     );
   }
 
+  if (!onboardingCompleted) {
+    return (
+      <OnboardingFlow
+        backendStatus={backendStatus}
+        engineStatus={engineStatusQuery.data ?? null}
+        tauriAvailable={tauriAvailable}
+        onRefreshHealth={() => checkHealthMutation.mutate()}
+        onComplete={completeOnboarding}
+      />
+    );
+  }
+
+  const workflows = workflowsQuery.data ?? [];
+  const pendingApprovalCount = executions.filter(
+    (item) => item.state === "AWAITING_APPROVAL",
+  ).length;
+  const runningCount = executions.filter((item) =>
+    isActiveExecutionState(item.state),
+  ).length;
+
+  const executionActionPending =
+    decideApprovalMutation.isPending ||
+    pauseMutation.isPending ||
+    resumeMutation.isPending ||
+    cancelMutation.isPending ||
+    undoMutation.isPending;
+
+  const executionActionError =
+    decideApprovalMutation.error?.message ??
+    pauseMutation.error?.message ??
+    resumeMutation.error?.message ??
+    cancelMutation.error?.message ??
+    undoMutation.error?.message ??
+    null;
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <div>
-          <p className="eyebrow">Local-First Workflow Foundation</p>
-          <h1>Desktop Automation Platform</h1>
-        </div>
-      </header>
+    <>
+      <AppShell
+        activeView={activeView}
+        sidebarCollapsed={sidebarCollapsed}
+        pendingApprovalCount={pendingApprovalCount}
+        runningCount={runningCount}
+        backendState={backendStatus?.state ?? null}
+        capabilityCount={engineStatusQuery.data?.capabilities.length ?? 0}
+        controlLock={engineStatusQuery.data?.controlLock}
+        controlLockBusy={interruptLockMutation.isPending}
+        onSelectView={(view) => setActiveView(view)}
+        onToggleSidebar={toggleSidebar}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onInterruptControlLock={() => interruptLockMutation.mutate()}
+      >
+        {activeView === "home" && (
+          <WorkflowHomeView
+            workflows={workflows}
+            loading={workflowsQuery.isLoading}
+            error={
+              workflowsQuery.error instanceof Error
+                ? workflowsQuery.error.message
+                : null
+            }
+            executions={executions}
+            onRefresh={() => {
+              void workflowsQuery.refetch();
+              void executionsQuery.refetch();
+            }}
+          />
+        )}
 
-      <ConnectionStatusPanel
-        status={status}
-        loading={loading}
-        actionPending={actionPending}
-        ipcError={ipcError}
-        tauriAvailable={tauriAvailable}
-        onRefresh={handleRefresh}
-        onRestart={handleRestart}
+        {activeView === "config" && (
+          <WorkflowConfigView
+            workflow={selectedWorkflowQuery.data ?? null}
+            loading={selectedWorkflowQuery.isLoading}
+            error={
+              selectedWorkflowQuery.error instanceof Error
+                ? selectedWorkflowQuery.error.message
+                : null
+            }
+            suggestedFolders={suggestedFoldersQuery.data ?? []}
+            submitting={startExecutionMutation.isPending}
+            submitError={
+              startExecutionMutation.error instanceof Error
+                ? startExecutionMutation.error.message
+                : null
+            }
+            onBack={() => setActiveView("home")}
+            onSubmit={(payload) => startExecutionMutation.mutate(payload)}
+          />
+        )}
+
+        {activeView === "activity" && (
+          <ActivityView
+            executions={executions}
+            activeExecution={activeExecution}
+            events={eventsQuery.data ?? []}
+            journal={journalQuery.data ?? []}
+            actionPending={executionActionPending}
+            actionError={executionActionError}
+            onSelectExecution={(id) => setSelectedExecutionId(id)}
+            onDecideApproval={(executionId, approvalId, payload) =>
+              decideApprovalMutation.mutate({
+                executionId,
+                approvalId,
+                payload,
+              })
+            }
+            onPause={(id) => pauseMutation.mutate(id)}
+            onResume={(id) => resumeMutation.mutate(id)}
+            onCancel={(id) => cancelMutation.mutate(id)}
+            onUndo={(id) => undoMutation.mutate(id)}
+            onGoToWorkflows={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "system" && (
+          <SystemReadinessView
+            backendStatus={backendStatus}
+            engineStatus={engineStatusQuery.data ?? null}
+            tauriAvailable={tauriAvailable}
+            actionPending={
+              checkHealthMutation.isPending || restartBackendMutation.isPending
+            }
+            backendError={backendIpcError}
+            engineError={
+              engineStatusQuery.error instanceof Error
+                ? engineStatusQuery.error.message
+                : null
+            }
+            onCheckHealth={() => checkHealthMutation.mutate()}
+            onRestartBackend={() => restartBackendMutation.mutate()}
+            onRefreshEngine={() => void engineStatusQuery.refetch()}
+          />
+        )}
+
+        {activeView === "settings" && (
+          <SettingsView
+            theme={theme}
+            onChangeTheme={setTheme}
+            onReplayOnboarding={replayOnboarding}
+          />
+        )}
+      </AppShell>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        workflows={workflows}
+        executions={executions}
+        resolvedTheme={resolvedTheme}
+        onSelectWorkflow={openWorkflowConfig}
+        onSelectExecution={openExecution}
+        onNavigate={(view) => setActiveView(view)}
+        onToggleTheme={toggleTheme}
+        onToggleSidebar={toggleSidebar}
+        onCheckHealth={() => checkHealthMutation.mutate()}
+        onReplayOnboarding={replayOnboarding}
       />
-
-      <EngineReadinessPanel
-        engineStatus={engineStatus}
-        loading={engineLoading}
-        error={engineError}
-        tauriAvailable={tauriAvailable}
-        backendHealthy={backendHealthy}
-        onRefresh={refreshEngineStatus}
-        onInterruptControlLock={handleInterruptControlLock}
-      />
-
-      <section className="panel panel--muted" aria-label="Workflow workspace">
-        <h2>Workflow Catalogue</h2>
-        <p className="muted">
-          Foundation scaffold ready. Reusable deterministic, AI-powered, and
-          hybrid workflows will appear here in upcoming milestones.
-        </p>
-      </section>
-    </main>
+    </>
   );
 }
 

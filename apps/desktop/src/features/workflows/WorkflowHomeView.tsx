@@ -1,0 +1,253 @@
+import { motion } from "motion/react";
+import {
+  AlertCircle,
+  ArrowRight,
+  HardDrive,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import type { ExecutionResponse, WorkflowSummary } from "@/api/workflowClient";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/cn";
+import { getPlatformInfo } from "@/lib/platform";
+import { type ModeFilter, useAppStore } from "@/stores/useAppStore";
+import { WorkflowWidgetCard } from "./WorkflowWidgetCard";
+
+export interface WorkflowHomeViewProps {
+  workflows: WorkflowSummary[];
+  loading: boolean;
+  error: string | null;
+  executions: ExecutionResponse[];
+  onRefresh: () => void;
+}
+
+export function WorkflowHomeView({
+  workflows,
+  loading,
+  error,
+  executions,
+  onRefresh,
+}: WorkflowHomeViewProps) {
+  const modeFilter = useAppStore((s) => s.modeFilter);
+  const offlineOnly = useAppStore((s) => s.offlineOnly);
+  const setModeFilter = useAppStore((s) => s.setModeFilter);
+  const toggleOfflineOnly = useAppStore((s) => s.toggleOfflineOnly);
+  const resetFilters = useAppStore((s) => s.resetFilters);
+  const openWorkflowConfig = useAppStore((s) => s.openWorkflowConfig);
+  const openExecution = useAppStore((s) => s.openExecution);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const platform = getPlatformInfo();
+
+  const pendingApprovalRun = executions.find(
+    (exec) => exec.state === "AWAITING_APPROVAL",
+  );
+  const runningRun = executions.find(
+    (exec) => exec.state === "RUNNING" || exec.state === "COMPENSATING",
+  );
+  const highlightedRun = pendingApprovalRun ?? runningRun;
+
+  const filteredWorkflows = workflows.filter((wf) => {
+    const modeMatch = modeFilter === "ALL" || wf.executionMode === modeFilter;
+    const offlineMatch = !offlineOnly || wf.connectivity === "OFFLINE_CAPABLE";
+    return modeMatch && offlineMatch;
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 p-6 sm:p-8">
+      {/* Header & Filters */}
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.02em] text-[var(--text-primary)]">
+            Workflows
+          </h1>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Pick an outcome to automate safely on your {platform.deviceLabel}.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            className="hidden items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-muted)] transition-colors hover:border-[var(--border-default)] hover:text-[var(--text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] md:inline-flex cursor-pointer"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>Search workflows…</span>
+            <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[11px]">
+              {platform.shortcutKey("K")}
+            </kbd>
+          </button>
+
+          <Tabs
+            value={modeFilter}
+            onValueChange={(value) => setModeFilter(value as ModeFilter)}
+          >
+            <TabsList aria-label="Filter workflows by type">
+              <TabsTrigger value="ALL">All</TabsTrigger>
+              <TabsTrigger value="DETERMINISTIC">Rule-Based</TabsTrigger>
+              <TabsTrigger value="AI_POWERED">AI</TabsTrigger>
+              <TabsTrigger value="HYBRID">Hybrid</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <button
+            type="button"
+            aria-pressed={offlineOnly}
+            onClick={toggleOfflineOnly}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer",
+              offlineOnly
+                ? "border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-default)]",
+            )}
+          >
+            <HardDrive className="h-3.5 w-3.5" />
+            Offline only
+          </button>
+        </div>
+      </header>
+
+      {/* Conditional Active / Approval Run Banner */}
+      {highlightedRun && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs",
+            highlightedRun.state === "AWAITING_APPROVAL"
+              ? "border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)] bg-[var(--status-warning-soft)]"
+              : "border-[color-mix(in_srgb,var(--status-info)_32%,transparent)] bg-[var(--status-info-soft)]",
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full animate-pulse",
+                highlightedRun.state === "AWAITING_APPROVAL"
+                  ? "bg-[var(--status-warning)]"
+                  : "bg-[var(--status-info)]",
+              )}
+            />
+            <span>
+              <strong className="text-[var(--text-primary)]">
+                {highlightedRun.workflowId}
+              </strong>{" "}
+              <span className="text-[var(--text-secondary)]">
+                {highlightedRun.state === "AWAITING_APPROVAL"
+                  ? "has a proposed plan waiting for your approval."
+                  : "is currently running in the background."}
+              </span>
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => openExecution(highlightedRun.id)}
+          >
+            {highlightedRun.state === "AWAITING_APPROVAL"
+              ? "Review Plan"
+              : "View Progress"}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
+
+      {/* Error State */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_32%,transparent)] bg-[var(--status-danger-soft)] px-4 py-3 text-xs"
+        >
+          <div className="flex items-center gap-2 text-[var(--text-primary)]">
+            <AlertCircle className="h-4 w-4 text-[var(--status-danger)]" />
+            <span>{error}</span>
+          </div>
+          <Button size="sm" variant="secondary" onClick={onRefresh}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Loading Skeletons */}
+      {loading && workflows.length === 0 && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="h-[320px] animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+            >
+              <div className="h-48 rounded-xl bg-[var(--bg-canvas)]" />
+              <div className="mt-4 h-4 w-1/2 rounded bg-[var(--bg-canvas)]" />
+              <div className="mt-2 h-3 w-4/5 rounded bg-[var(--bg-canvas)]" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && workflows.length === 0 && !error && (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-16 text-center">
+          <SlidersHorizontal className="mb-3 h-7 w-7 text-[var(--text-muted)]" />
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            No workflows available yet
+          </h2>
+          <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
+            Once the local orchestrator finishes starting, installed workflow
+            packages will appear here automatically.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-4"
+            onClick={onRefresh}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh Catalogue
+          </Button>
+        </div>
+      )}
+
+      {/* Filtered Empty State */}
+      {!loading && workflows.length > 0 && filteredWorkflows.length === 0 && (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-14 text-center">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            No workflows match your active filters.
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Try switching back to All workflow types or clearing the offline
+            filter.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-4"
+            onClick={resetFilters}
+          >
+            Reset Filters
+          </Button>
+        </div>
+      )}
+
+      {/* Huge Workflow Widget Bento Grid */}
+      {filteredWorkflows.length > 0 && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+          {filteredWorkflows.map((wf, index) => (
+            <motion.div
+              key={wf.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.2,
+                delay: Math.min(index * 0.04, 0.24),
+                ease: "easeOut",
+              }}
+            >
+              <WorkflowWidgetCard workflow={wf} onSelect={openWorkflowConfig} />
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
