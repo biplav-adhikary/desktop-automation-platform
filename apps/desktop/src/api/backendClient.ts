@@ -20,6 +20,37 @@ export interface BackendStatusSnapshot {
   error: string | null;
 }
 
+export interface CapabilityDescriptorDto {
+  id: string;
+  strategy: "HEADLESS" | "ACCESSIBILITY" | "VISUAL" | "OBSERVATION";
+  requiresControlLock: boolean;
+  effectClass: "READ" | "WRITE" | "ACT" | "CONTROL";
+  description: string;
+}
+
+export interface EnginePermissionsDto {
+  platform?: string;
+  accessibilityGranted?: boolean;
+  screenRecordingGranted?: boolean;
+  accessibilitySettingsUri?: string | null;
+  screenRecordingSettingsUri?: string | null;
+}
+
+export interface ControlLockStatusDto {
+  locked: boolean;
+  executionId: string | null;
+  reason: string | null;
+  interrupted: boolean;
+  expiresInMs: number | null;
+}
+
+export interface EngineStatusDto {
+  nativeConnected: boolean;
+  permissions: EnginePermissionsDto;
+  controlLock: ControlLockStatusDto;
+  capabilities: CapabilityDescriptorDto[];
+}
+
 export const BACKEND_STATUS_CHANGED_EVENT = "backend://status-changed";
 
 export function isTauriRuntime(): boolean {
@@ -36,6 +67,14 @@ export async function checkBackendHealth(): Promise<BackendStatusSnapshot> {
 
 export async function restartBackend(): Promise<BackendStatusSnapshot> {
   return invoke<BackendStatusSnapshot>("restart_backend");
+}
+
+export async function getEngineStatus(): Promise<EngineStatusDto> {
+  return invoke<EngineStatusDto>("get_engine_status");
+}
+
+export async function interruptControlLock(): Promise<ControlLockStatusDto> {
+  return invoke<ControlLockStatusDto>("interrupt_control_lock");
 }
 
 export async function subscribeBackendStatus(

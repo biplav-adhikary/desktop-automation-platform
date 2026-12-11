@@ -1,0 +1,345 @@
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter};
+use tokio::process::{Child, Command};
+use tokio::sync::Mutex;
+
+use crate::features::backend::client::OrchestratorHttpClient;
+use crate::features::backend::config::{
+    allocate_loopback_port, generate_session_token, resolve_java_binary, resolve_orchestrator_jar,
+    validate_loopback_dev_url,
+};
+use crate::features::backend::models::{
+    BackendLifecycleState, BackendStatusSnapshot, NativeServerEndpoint,
+    BACKEND_STATUS_CHANGED_EVENT,
+};
+use crate::features::native_bridge::service::NativeBridgeService;
+use crate::utils::time::current_utc_timestamp;
+
+const STARTUP_POLL_INTERVAL: Duration = Duration::from_millis(300);
+const STEADY_POLL_INTERVAL: Duration = Duration::from_secs(5);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Internal mutable state protected by an async `Mutex` (similar to a synchronized service state in Java).
+#[derive(Default)]
+struct BackendRuntimeState {
+    snapshot: BackendStatusSnapshot,
+    base_url: Option<String>,
+    session_token: Option<String>,
+    native_endpoint: Option<NativeServerEndpoint>,
+    child: Option<Child>,
+    /// Incremented on every start/stop so stale background health-polling tasks exit cleanly.
+    generation: u64,
+}
+
+/// Manages the local Spring Boot orchestrator process lifecycle and continuous health monitoring.
+pub struct BackendLifecycleService {
+    state: Mutex<BackendRuntimeState>,
+    http_client: OrchestratorHttpClient,
+    native_bridge: Arc<NativeBridgeService>,
+}
+
+impl BackendLifecycleService {
+    pub fn new(native_bridge: Arc<NativeBridgeService>) -> Self {
+        Self {
+            state: Mutex::new(BackendRuntimeState::default()),
+            http_client: OrchestratorHttpClient::new(),
+            native_bridge,
+        }
+    }
+
+    /// Registers the running Rust native capability server details so they are injected into
+    /// Spring Boot's environment variables on startup.
+    pub async fn set_native_endpoint(&self, endpoint: NativeServerEndpoint) {
+        self.state.lock().await.native_endpoint = Some(endpoint);
+    }
+
+    pub async fn snapshot(&self) -> BackendStatusSnapshot {
+        self.state.lock().await.snapshot.clone()
+    }
+
+    pub async fn fetch_engine_status(&self) -> Result<serde_json::Value, String> {
+        let (base_url, session_token) = {
+            let state = self.state.lock().await;
+            (state.base_url.clone(), state.session_token.clone())
+        };
+
+        let url = base_url.ok_or_else(|| "Orchestrator URL is not configured yet.".to_string())?;
+        self.http_client
+            .fetch_engine_status(&url, session_token.as_deref())
+            .await
+    }
+
+    /// Starts the backend (or attaches in dev mode) and spawns the background health monitor loop.
+    pub async fn start_and_monitor(self: Arc<Self>, app: AppHandle) {
+        if let Err(err) = self.start(&app).await {
+            let snapshot = {
+                let mut state = self.state.lock().await;
+                state.snapshot.state = BackendLifecycleState::Error;
+                state.snapshot.error = Some(err);
+                state.snapshot.clone()
+            };
+            let _ = app.emit(BACKEND_STATUS_CHANGED_EVENT, &snapshot);
+            return;
+        }
+
+        let generation = self.state.lock().await.generation;
+        self.monitor_loop(app, generation).await;
+    }
+
+    pub async fn start(&self, app: &AppHandle) -> Result<(), String> {
+        self.stop_child_process().await;
+
+        let native_endpoint = self.state.lock().await.native_endpoint.clone();
+        let snapshot = if let Ok(dev_url) = std::env::var("ORCHESTRATOR_DEV_URL") {
+            self.attach_external_dev_backend(&dev_url).await?
+        } else {
+            self.spawn_managed_backend(app, native_endpoint.as_ref())
+                .await?
+        };
+
+        let _ = app.emit(BACKEND_STATUS_CHANGED_EVENT, &snapshot);
+        Ok(())
+    }
+
+    pub async fn restart(
+        self: &Arc<Self>,
+        app: &AppHandle,
+    ) -> Result<BackendStatusSnapshot, String> {
+        self.start(app).await?;
+        let generation = self.state.lock().await.generation;
+        let service = Arc::clone(self);
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn(async move {
+            service.monitor_loop(app_clone, generation).await;
+        });
+        Ok(self.snapshot().await)
+    }
+
+    pub async fn stop(&self) {
+        self.stop_child_process().await;
+        // Release any active exclusive desktop control lease if the orchestrator was holding one.
+        self.native_bridge.clear_control_lock().await;
+
+        let mut state = self.state.lock().await;
+        state.generation += 1;
+        state.snapshot.state = BackendLifecycleState::Stopped;
+        state.snapshot.error = None;
+    }
+
+    /// Performs a single health probe against `/api/v1/health` and emits a UI event on transitions.
+    pub async fn check_health(&self, app: &AppHandle) -> BackendStatusSnapshot {
+        let (base_url, session_token, exited_error) = {
+            let mut state = self.state.lock().await;
+            let exited = inspect_child_exit(state.child.as_mut());
+            (state.base_url.clone(), state.session_token.clone(), exited)
+        };
+
+        if exited_error.is_some() {
+            // If the orchestrator crashed while holding exclusive desktop control, release it immediately.
+            self.native_bridge.clear_control_lock().await;
+        }
+
+        let checked_at = current_utc_timestamp();
+        let (next_state, health, error) = if let Some(exit_err) = exited_error {
+            (BackendLifecycleState::Error, None, Some(exit_err))
+        } else if let Some(url) = base_url {
+            match self
+                .http_client
+                .fetch_health(&url, session_token.as_deref())
+                .await
+            {
+                Ok(details) => (BackendLifecycleState::Healthy, Some(details), None),
+                Err(err) => (BackendLifecycleState::Unhealthy, None, Some(err)),
+            }
+        } else {
+            (
+                BackendLifecycleState::Stopped,
+                None,
+                Some("Orchestrator URL is not configured".to_string()),
+            )
+        };
+
+        let (changed, snapshot) = {
+            let mut state = self.state.lock().await;
+            // While starting up, transient connection refusals keep the UI state as `Starting`.
+            let effective_state = if state.snapshot.state == BackendLifecycleState::Starting
+                && next_state == BackendLifecycleState::Unhealthy
+            {
+                BackendLifecycleState::Starting
+            } else {
+                next_state
+            };
+
+            let effective_error = if effective_state == BackendLifecycleState::Starting {
+                None
+            } else {
+                error
+            };
+
+            let previous = state.snapshot.clone();
+            state.snapshot.state = effective_state;
+            state.snapshot.last_checked_at = Some(checked_at);
+            state.snapshot.health = health;
+            state.snapshot.error = effective_error;
+
+            let changed = previous.state != state.snapshot.state
+                || previous.error != state.snapshot.error
+                || previous.health != state.snapshot.health;
+            (changed, state.snapshot.clone())
+        };
+
+        if changed {
+            let _ = app.emit(BACKEND_STATUS_CHANGED_EVENT, &snapshot);
+        }
+
+        snapshot
+    }
+
+    async fn attach_external_dev_backend(
+        &self,
+        dev_url: &str,
+    ) -> Result<BackendStatusSnapshot, String> {
+        let (validated_url, port) = validate_loopback_dev_url(dev_url)?;
+        let token = std::env::var("ORCHESTRATOR_SESSION_TOKEN")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+
+        let mut state = self.state.lock().await;
+        state.generation += 1;
+        state.base_url = Some(validated_url);
+        state.session_token = token;
+        state.child = None;
+        state.snapshot = BackendStatusSnapshot {
+            state: BackendLifecycleState::Starting,
+            port: Some(port),
+            managed_process: false,
+            last_checked_at: None,
+            health: None,
+            error: None,
+        };
+        Ok(state.snapshot.clone())
+    }
+
+    async fn spawn_managed_backend(
+        &self,
+        app: &AppHandle,
+        native_endpoint: Option<&NativeServerEndpoint>,
+    ) -> Result<BackendStatusSnapshot, String> {
+        let port = allocate_loopback_port()?;
+        let session_token = generate_session_token()?;
+        let jar_path = resolve_orchestrator_jar(app)?;
+        let java_bin = resolve_java_binary();
+
+        let mut command = Command::new(&java_bin);
+        command
+            .arg("-jar")
+            .arg(&jar_path)
+            // Secrets and ports are passed via environment variables, never CLI arguments.
+            .env("SERVER_ADDRESS", "127.0.0.1")
+            .env("SERVER_PORT", port.to_string())
+            .env("ORCHESTRATOR_SESSION_TOKEN", &session_token)
+            .env("ORCHESTRATOR_REQUIRE_SESSION_TOKEN", "true");
+
+        if let Some(native) = native_endpoint {
+            command
+                .env("ORCHESTRATOR_NATIVE_URL", &native.base_url)
+                .env("ORCHESTRATOR_NATIVE_TOKEN", &native.token);
+        }
+
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true);
+
+        let child = command.spawn().map_err(|err| {
+            format!(
+                "Failed to launch orchestrator backend using '{}' and '{}': {}",
+                java_bin.display(),
+                jar_path.display(),
+                err
+            )
+        })?;
+
+        let mut state = self.state.lock().await;
+        state.generation += 1;
+        state.base_url = Some(format!("http://127.0.0.1:{port}"));
+        state.session_token = Some(session_token);
+        state.child = Some(child);
+        state.snapshot = BackendStatusSnapshot {
+            state: BackendLifecycleState::Starting,
+            port: Some(port),
+            managed_process: true,
+            last_checked_at: None,
+            health: None,
+            error: None,
+        };
+        Ok(state.snapshot.clone())
+    }
+
+    async fn stop_child_process(&self) {
+        let child_opt = self.state.lock().await.child.take();
+        if let Some(mut child) = child_opt {
+            if let Ok(None) = child.try_wait() {
+                let _ = child.start_kill();
+                let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
+            }
+        }
+    }
+
+    async fn monitor_loop(self: Arc<Self>, app: AppHandle, expected_generation: u64) {
+        let started_at = tokio::time::Instant::now();
+
+        loop {
+            {
+                let state = self.state.lock().await;
+                if state.generation != expected_generation
+                    || state.snapshot.state == BackendLifecycleState::Stopped
+                {
+                    return;
+                }
+            }
+
+            let snapshot = self.check_health(&app).await;
+            if snapshot.state == BackendLifecycleState::Error {
+                return;
+            }
+
+            if snapshot.state == BackendLifecycleState::Starting
+                && started_at.elapsed() >= STARTUP_TIMEOUT
+            {
+                let timed_out = {
+                    let mut state = self.state.lock().await;
+                    if state.generation != expected_generation {
+                        return;
+                    }
+                    state.snapshot.state = BackendLifecycleState::Unhealthy;
+                    state.snapshot.error = Some(
+                        "Timed out waiting for orchestrator backend to become healthy.".to_string(),
+                    );
+                    state.snapshot.clone()
+                };
+                let _ = app.emit(BACKEND_STATUS_CHANGED_EVENT, &timed_out);
+            }
+
+            let interval = if snapshot.state == BackendLifecycleState::Starting {
+                STARTUP_POLL_INTERVAL
+            } else {
+                STEADY_POLL_INTERVAL
+            };
+            tokio::time::sleep(interval).await;
+        }
+    }
+}
+
+fn inspect_child_exit(child: Option<&mut Child>) -> Option<String> {
+    let child = child?;
+    match child.try_wait() {
+        Ok(Some(status)) => Some(format!("Orchestrator exited unexpectedly ({status})")),
+        Ok(None) => None,
+        Err(err) => Some(format!("Failed to inspect orchestrator process: {err}")),
+    }
+}
