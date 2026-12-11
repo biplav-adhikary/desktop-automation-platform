@@ -9,6 +9,11 @@ server:
 
 orchestrator:
   version: 0.1.0
+  native:
+    base-url: ${ORCHESTRATOR_NATIVE_URL:}
+    token: ${ORCHESTRATOR_NATIVE_TOKEN:}
+    connect-timeout-ms: 2000
+    request-timeout-ms: 15000
   security:
     require-session-token: ${ORCHESTRATOR_REQUIRE_SESSION_TOKEN:true}
     session-token: ${ORCHESTRATOR_SESSION_TOKEN:}

@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/native-interaction",
+    "apps/desktop/src-tauri",
+]

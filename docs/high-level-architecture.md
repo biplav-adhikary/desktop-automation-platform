@@ -56,7 +56,8 @@ PROPOSAL: Start as a single local product with three cooperating processes/modul
 | Data store | Confirmed | SQLite for durable local application state. |
 | Desktop engine | Confirmed | Accessibility-first, visual fallback, application APIs when appropriate. |
 | LLMs | Confirmed | Provider/model abstraction; BYO keys; recommendations rather than hard-coded model selection. |
-| Repository layout | Open question | Choose monorepo or multi-repo after assessing contributor workflow, release cadence, and language/tooling friction. |
+| Repository layout | Confirmed (MVP) | Monorepo (`apps/desktop`, `services/orchestrator`, `crates/native-interaction`, `docs/`, `specs/`, `scripts/`) with independently buildable modules. |
+| Backend ↔ Rust IPC | Confirmed ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Loopback HTTP/JSON (`127.0.0.1:<ephemeral>`) hosted via Axum inside `apps/desktop/src-tauri` with per-launch `X-Native-Token` via environment variables. |
 | Plugin trust model | Open question | Define in-process versus isolated plugin execution before accepting untrusted packages. |
 
 # 3. System Context and Component Topology
@@ -65,9 +66,9 @@ The architecture separates interaction, orchestration, and native effects. No co
 
 | Layer | Primary components | Responsibility |
 | --- | --- | --- |
-| Desktop experience | Tauri 2 host; React/TypeScript UI | Workflow catalogue, configuration forms, live execution view, approvals, results, provider settings. |
-| Local orchestration | Spring Boot service; workflow runtime; policy engine; event hub | Validate requests, resolve packages/capabilities, manage execution state, invoke model and interaction contracts. |
-| Native integration | Rust Tauri commands; native interaction service; platform adapters | Windows/app discovery, accessibility tree reads/actions, screen capture/visual targeting, OS API calls. |
+| Desktop experience | Tauri 2 host; React/TypeScript UI | Workflow catalogue, configuration forms, live execution view, control-lock indicators, approvals, results, provider settings. |
+| Local orchestration | Spring Boot service; workflow runtime; strategy selector; policy engine; event hub | Workflow execution & agent reasoning, LangChain4j/LLM integration, capability discovery & strategy selection (`Headless` -> `Accessibility` -> `Visual`), task state, permission validation, retry/recovery/verification, execution events. |
+| Native execution | Rust (`apps/desktop/src-tauri` + `crates/native-interaction` Axum capability server); platform adapters | Sole layer interacting with the OS: window/app discovery, macOS Accessibility APIs, independent & visual screenshot capture, mouse/keyboard control, desktop permissions & exclusive control locking, scoped headless OS ops, native process lifecycle. |
 | Extensions | Workflow packages; capability providers; model providers; platform adapters | Versioned additions constrained by declared contracts and permissions. |
 | Local data | SQLite; encrypted secret storage; execution artifacts | Durable state, audit trail, package metadata, configuration, credentials references, replay/debug evidence. |
 | External optional | LLM APIs; application APIs; websites | Used only by workflows and permissions that explicitly allow them. |
@@ -112,9 +113,9 @@ The Universal Desktop Interaction Engine is an adapter-based service that choose
 
 | Interaction route | Use when | Strengths | Controls |
 | --- | --- | --- | --- |
-| Application API | A documented app or service API is available and permitted. | Most semantic, reliable, and auditable; avoids UI timing issues. | OAuth/API keys, scoped permissions, rate limits, response validation. |
-| Accessibility-first | The target exposes an accessibility tree. | Semantic roles, labels, values, and actions; works across many apps without bespoke integration. | macOS Accessibility permission; target validation; action confirmation. |
-| Visual fallback | No adequate API/accessibility route exists. | Broader coverage for canvas-like or poorly exposed UIs. | Screenshot scope, template/vision confidence threshold, post-action verification, retry limits. |
+| Headless / Background | Filesystem, document processing, APIs, or Playwright browser automation suffice. | Zero UI intrusion, deterministic, fastest and safest. | Scoped path/domain grants, capability policy, canonicalized OS access via Rust. |
+| Accessibility-Based | Target GUI app exposes an accessibility tree. | Semantic roles, labels, values, and actions without taking over physical mouse/keyboard. | macOS Accessibility permission, bounded tree traversal, target validation, post-action verification. |
+| Visual / Interactive | Headless and accessibility routes are insufficient. | Works on custom-rendered or poorly exposed UIs; screenshot capture also works independently as read-only observation. | Exclusive desktop control lock (`ControlLockManager`), user notification & interruption hook, `Screen Recording` + input permissions, post-action verification. |
 
 ## Engine contracts
 
@@ -233,9 +234,9 @@ Use a local authenticated control channel between Tauri/UI and Spring Boot, and 
 
 | Boundary | Recommended protection |
 | --- | --- |
-| UI ↔ backend | Loopback/OS-local transport, short-lived session token, origin validation, typed API, execution ownership checks. |
-| Backend ↔ Rust | OS-local authenticated RPC/IPC, allowlisted commands, typed schemas, least-privilege native service. |
-| Workflow ↔ capability | Policy gate, argument validation, scoped resource handles, user approvals, audit event. |
+| UI ↔ backend | Rust-mediated Tauri IPC + loopback `127.0.0.1` HTTP with per-launch `X-Session-Token` kept in Rust ([ADR-0001](./decisions/0001-local-backend-lifecycle-and-ipc.md)). |
+| Backend ↔ Rust | Authenticated loopback `127.0.0.1:<ephemeral>` HTTP/JSON (Axum) with per-launch `X-Native-Token` via env vars; never exposed to React/Tauri commands ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)). |
+| Workflow ↔ capability | Policy gate, argument validation, scoped resource handles, exclusive control lock for visual input, user approvals, audit event. |
 | Model provider | BYO key via OS secret store; outbound disclosure indication; provider-specific TLS/SDK protections. |
 
 ## Permission experience
@@ -369,12 +370,12 @@ CONFIRMED: The MVP demonstrates the platform through one deterministic, one AI-p
 
 | Question | Why it matters | Recommended next action |
 | --- | --- | --- |
-| Backend-to-Rust transport | Shapes process isolation, packaging, latency, and testability. | Spike loopback HTTPS vs OS-local socket/RPC with schema validation and macOS packaging. |
-| In-process vs companion native engine | Trades deployment simplicity against fault/privilege isolation. | Start with narrow Tauri/Rust command surface; separate only if runtime independence/security needs justify it. |
+| Backend-to-Rust transport | Decided ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Loopback HTTP/JSON (`127.0.0.1:<ephemeral>`) via Axum with `X-Native-Token`. |
+| In-process vs companion native engine | Decided ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Host `crates/native-interaction` Axum server inside `apps/desktop/src-tauri` for MVP; extract standalone daemon only if headless-without-UI execution requires it. |
 | Workflow package execution format | Determines extensibility and trust boundary. | Begin with signed/first-party declarative packages plus built-in code nodes; defer arbitrary third-party executable plugins. |
 | Model recommendation inputs | Affects user trust and reproducibility. | Define transparent static capability rules first; add telemetry-based ranking only with explicit opt-in. |
 | Undo semantics | Important for user confidence but varies by capability. | Require every workflow to declare reversible, compensatable, or irreversible effects. |
-| Repository topology | Affects onboarding and release engineering. | Start with an MVP monorepo proposal; decide formally after the first cross-layer release. |
+| Repository topology | Decided (MVP) | Monorepo with independently buildable modules; revisit only if third-party SDK adoption warrants splitting. |
 | Data retention/privacy defaults | Affects user trust and disk usage. | Write a threat model and retention policy before visual capture or remote-model workflows ship. |
 
 # Conclusion

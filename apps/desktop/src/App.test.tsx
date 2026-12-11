@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
 const mockInvoke = vi.fn();
@@ -26,30 +26,60 @@ describe("App", () => {
     expect(screen.getByText("Browser Preview")).toBeInTheDocument();
   });
 
-  it("queries and displays healthy backend status in Tauri runtime", async () => {
+  it("queries backend status and execution engine readiness in Tauri runtime", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     mockListen.mockResolvedValue(() => {});
-    mockInvoke.mockResolvedValue({
-      state: "Healthy",
-      port: 51234,
-      managedProcess: true,
-      lastCheckedAt: "2026-12-06T11:00:00Z",
-      health: {
-        status: "UP",
-        service: "desktop-automation-orchestrator",
-        version: "0.1.0",
-        timestamp: "2026-12-06T11:00:00Z",
-      },
-      error: null,
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_backend_status") {
+        return {
+          state: "Healthy",
+          port: 51234,
+          managedProcess: true,
+          lastCheckedAt: "2026-12-06T11:00:00Z",
+          health: {
+            status: "UP",
+            service: "desktop-automation-orchestrator",
+            version: "0.1.0",
+            timestamp: "2026-12-06T11:00:00Z",
+          },
+          error: null,
+        };
+      }
+      if (command === "get_engine_status") {
+        return {
+          nativeConnected: true,
+          permissions: {
+            platform: "macos",
+            accessibilityGranted: true,
+            screenRecordingGranted: false,
+          },
+          controlLock: {
+            locked: false,
+            executionId: null,
+            reason: null,
+            interrupted: false,
+            expiresInMs: null,
+          },
+          capabilities: [
+            {
+              id: "native.ax.inspect@1",
+              strategy: "ACCESSIBILITY",
+              requiresControlLock: false,
+              effectClass: "READ",
+              description: "Inspect AX tree",
+            },
+          ],
+        };
+      }
+      return null;
     });
 
     render(<App />);
 
     expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("127.0.0.1:51234")).toBeInTheDocument();
-    expect(
-      screen.getByText("desktop-automation-orchestrator"),
-    ).toBeInTheDocument();
-    expect(mockInvoke).toHaveBeenCalledWith("get_backend_status");
+    expect(await screen.findByText("Native Ready")).toBeInTheDocument();
+    expect(screen.getByText("Granted")).toBeInTheDocument();
+    expect(screen.getByText("Not Granted")).toBeInTheDocument();
   });
 });
