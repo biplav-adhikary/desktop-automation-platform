@@ -1,6 +1,9 @@
 spring:
   application:
     name: desktop-automation-orchestrator
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
@@ -9,6 +12,10 @@ server:
 
 orchestrator:
   version: 0.1.0
+  persistence:
+    db-path: ${ORCHESTRATOR_DB_PATH:}
+  workflows:
+    directory: ${ORCHESTRATOR_WORKFLOWS_DIR:}
   native:
     base-url: ${ORCHESTRATOR_NATIVE_URL:}
     token: ${ORCHESTRATOR_NATIVE_TOKEN:}
