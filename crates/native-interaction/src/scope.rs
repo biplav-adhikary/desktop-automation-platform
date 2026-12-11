@@ -197,6 +197,86 @@ pub fn resolve_destination_scoped_path(
     Ok(canonical_parent.join(file_name))
 }
 
+/// Resolves a potentially non-existent directory path (used for `native.fs.mkdir@1`) by walking
+/// up to the nearest existing ancestor, canonicalizing it, and verifying it stays inside `allowed_roots`.
+pub fn resolve_new_scoped_path(
+    raw_path: &str,
+    allowed_roots: &[PathBuf],
+) -> Result<PathBuf, CapabilityError> {
+    reject_parent_traversal(raw_path)?;
+    let candidate = Path::new(raw_path);
+    if !candidate.is_absolute() {
+        return Err(unsafe_target_error("Filesystem paths must be absolute."));
+    }
+
+    if candidate.exists() || candidate.symlink_metadata().is_ok() {
+        let canonical = std::fs::canonicalize(candidate).map_err(|err| CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
+            retryable: false,
+            recovery_hint: None,
+        })?;
+        ensure_within_roots(&canonical, allowed_roots)?;
+        return Ok(canonical);
+    }
+
+    let mut pending_segments: Vec<std::ffi::OsString> = Vec::new();
+    let mut cursor = candidate.to_path_buf();
+    while !cursor.exists() {
+        let name = cursor
+            .file_name()
+            .ok_or_else(|| unsafe_target_error("Filesystem path has no resolvable ancestor."))?
+            .to_os_string();
+        pending_segments.push(name);
+        cursor = cursor
+            .parent()
+            .ok_or_else(|| unsafe_target_error("Filesystem path has no resolvable ancestor."))?
+            .to_path_buf();
+    }
+
+    let mut resolved = std::fs::canonicalize(&cursor).map_err(|err| CapabilityError {
+        code: CapabilityErrorCode::InvalidRequest,
+        message: format!("Target ancestor cannot be resolved: {err}"),
+        retryable: false,
+        recovery_hint: None,
+    })?;
+    ensure_within_roots(&resolved, allowed_roots)?;
+    for segment in pending_segments.into_iter().rev() {
+        resolved.push(segment);
+    }
+    Ok(resolved)
+}
+
+/// Extracts and strictly sanitizes a hostname from an untrusted URL (such as macOS `kMDItemWhereFroms`).
+///
+/// Strips protocol, credentials, port, path, and query tokens so no secrets or path-traversal
+/// payloads leak out of the native boundary.
+pub fn sanitize_hostname(raw_url: &str) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = after_scheme.split(['/', '?', '#']).next()?.trim();
+    if authority.is_empty() {
+        return None;
+    }
+    // Drop optional userinfo (user:pass@host) and :port
+    let host_part = authority.rsplit('@').next().unwrap_or(authority);
+    let host = host_part.split(':').next()?.trim().to_ascii_lowercase();
+    if host.is_empty()
+        || host.len() > 253
+        || host.contains("..")
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+    {
+        return None;
+    }
+    Some(host)
+}
+
 fn reject_parent_traversal(raw_path: &str) -> Result<(), CapabilityError> {
     for component in Path::new(raw_path).components() {
         if matches!(component, Component::ParentDir) {
@@ -312,5 +392,36 @@ mod tests {
         assert!(constant_time_eq("abc123", "abc123"));
         assert!(!constant_time_eq("abc123", "abc124"));
         assert!(!constant_time_eq("abc123", "abc12"));
+    }
+
+    #[test]
+    fn sanitizes_provenance_hostnames_and_rejects_traversal() {
+        assert_eq!(
+            sanitize_hostname("https://GitHub.com/org/repo?token=secret123"),
+            Some("github.com".to_string())
+        );
+        assert_eq!(
+            sanitize_hostname("http://user:pass@downloads.irs.gov:8443/forms/w2.pdf"),
+            Some("downloads.irs.gov".to_string())
+        );
+        assert_eq!(sanitize_hostname("https://../../evil.com/path"), None);
+        assert_eq!(sanitize_hostname("javascript:alert(1)"), None);
+    }
+
+    #[test]
+    fn resolves_nested_new_scoped_directories_safely() {
+        let tmp = std::env::temp_dir().join("dap-new-scope-test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let roots = canonicalize_allowed_roots(&[tmp.to_string_lossy().to_string()]).unwrap();
+
+        let nested = tmp.join("Govt & Official").join("2026");
+        let resolved = resolve_new_scoped_path(&nested.to_string_lossy(), &roots).unwrap();
+        assert!(resolved.starts_with(&roots[0]));
+
+        let escape = tmp.join("..").join("escape");
+        assert!(resolve_new_scoped_path(&escape.to_string_lossy(), &roots).is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

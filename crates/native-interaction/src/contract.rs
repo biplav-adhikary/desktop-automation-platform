@@ -361,3 +361,109 @@ pub struct FsMoveResult {
     pub destination_path: String,
     pub moved: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsScanRequest {
+    pub path: String,
+    pub max_depth: Option<usize>,
+    #[serde(default)]
+    pub recursive: bool,
+    #[serde(default)]
+    pub include_hidden: bool,
+    pub max_entries: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsScannedEntry {
+    pub path: String,
+    pub relative_path: String,
+    pub name: String,
+    pub extension: Option<String>,
+    pub is_dir: bool,
+    pub is_symlink: bool,
+    pub size_bytes: u64,
+    pub created_epoch_ms: Option<u64>,
+    pub modified_epoch_ms: Option<u64>,
+    pub is_partial_download: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsScanResult {
+    pub root_path: String,
+    pub entries: Vec<FsScannedEntry>,
+    pub truncated: bool,
+    pub skipped_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsInspectRequest {
+    pub paths: Vec<String>,
+    #[serde(default = "default_true")]
+    pub read_provenance: bool,
+    #[serde(default = "default_true")]
+    pub sniff_magic_bytes: bool,
+    #[serde(default = "default_true")]
+    pub read_text_snippet: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsInspectedItem {
+    pub path: String,
+    pub detected_mime: Option<String>,
+    pub detected_category: Option<String>,
+    pub extension_mismatch: bool,
+    pub is_screenshot: bool,
+    pub source_domain: Option<String>,
+    pub finder_tags: Vec<String>,
+    pub text_snippet: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsHashRequest {
+    pub paths: Vec<String>,
+    pub max_file_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsHashedItem {
+    pub path: String,
+    pub sha256: Option<String>,
+    pub bytes_hashed: u64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsMkdirRequest {
+    pub path: String,
+    #[serde(default = "default_true")]
+    pub recursive: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsMkdirResult {
+    pub path: String,
+    pub created: bool,
+    pub already_existed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsRmdirResult {
+    pub path: String,
+    pub removed: bool,
+    pub skipped_non_empty: bool,
+}
+
+fn default_true() -> bool {
+    true
+}

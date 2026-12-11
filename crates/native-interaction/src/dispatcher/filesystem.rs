@@ -1,10 +1,17 @@
 use serde_json::json;
 
-use crate::contract::{CapabilityInvokeRequest, FsMoveRequest, FsPathRequest};
+use crate::contract::{
+    CapabilityInvokeRequest, FsHashRequest, FsInspectRequest, FsMkdirRequest, FsMoveRequest,
+    FsPathRequest, FsScanRequest,
+};
 use crate::dispatcher::{parse_args, to_json, CapabilityDispatcher, DispatchResult};
 use crate::scope::{
     canonicalize_allowed_roots, resolve_destination_scoped_path, resolve_existing_scoped_path,
+    resolve_new_scoped_path,
 };
+
+const MAX_INSPECT_BATCH: usize = 500;
+const MAX_HASH_BATCH: usize = 500;
 
 /// Handles Headless scoped filesystem capabilities (`native.fs.*`).
 ///
@@ -18,6 +25,11 @@ pub async fn handle(
         "native.fs.list@1" => fs_list(dispatcher, req).await,
         "native.fs.read_meta@1" => fs_read_meta(dispatcher, req).await,
         "native.fs.move@1" => fs_move(dispatcher, req).await,
+        "native.fs.scan@1" => fs_scan(dispatcher, req).await,
+        "native.fs.inspect@1" => fs_inspect(dispatcher, req).await,
+        "native.fs.hash@1" => fs_hash(dispatcher, req).await,
+        "native.fs.mkdir@1" => fs_mkdir(dispatcher, req).await,
+        "native.fs.rmdir_if_empty@1" => fs_rmdir_if_empty(dispatcher, req).await,
         _ => return None,
     };
     Some(result)
@@ -66,4 +78,267 @@ async fn fs_move(
         "destinationExists": std::path::Path::new(&result.destination_path).exists()
     });
     Ok((to_json(result)?, Some(evidence), false))
+}
+
+async fn fs_scan(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsScanRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    let root = resolve_existing_scoped_path(&args.path, &roots)?;
+    let max_depth = args.max_depth.unwrap_or(if args.recursive { 3 } else { 1 });
+    let max_entries = args.max_entries.unwrap_or(2_000);
+    let include_hidden = args.include_hidden;
+    let result = dispatcher
+        .run_blocking(req.timeout_ms, move |a| {
+            a.fs_scan(&root, &roots, max_depth, include_hidden, max_entries)
+        })
+        .await?;
+    Ok((to_json(result)?, None, true))
+}
+
+async fn fs_inspect(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsInspectRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    if args.paths.len() > MAX_INSPECT_BATCH {
+        return Err(crate::dispatcher::invalid_req(&format!(
+            "native.fs.inspect@1 accepts at most {MAX_INSPECT_BATCH} paths per batch."
+        )));
+    }
+    let mut validated_paths = Vec::with_capacity(args.paths.len());
+    for raw in &args.paths {
+        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+    }
+    let read_provenance = args.read_provenance;
+    let sniff_magic = args.sniff_magic_bytes;
+    let read_snippet = args.read_text_snippet;
+    let items = dispatcher
+        .run_blocking(req.timeout_ms, move |a| {
+            Ok(a.fs_inspect(&validated_paths, read_provenance, sniff_magic, read_snippet))
+        })
+        .await?;
+    Ok((json!({ "items": items }), None, true))
+}
+
+async fn fs_hash(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsHashRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    if args.paths.len() > MAX_HASH_BATCH {
+        return Err(crate::dispatcher::invalid_req(&format!(
+            "native.fs.hash@1 accepts at most {MAX_HASH_BATCH} paths per batch."
+        )));
+    }
+    let mut validated_paths = Vec::with_capacity(args.paths.len());
+    for raw in &args.paths {
+        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+    }
+    let max_bytes = args.max_file_bytes;
+    let hashes = dispatcher
+        .run_blocking(req.timeout_ms, move |a| {
+            Ok(a.fs_hash(&validated_paths, max_bytes))
+        })
+        .await?;
+    Ok((json!({ "hashes": hashes }), None, true))
+}
+
+async fn fs_mkdir(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsMkdirRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    let target = resolve_new_scoped_path(&args.path, &roots)?;
+    let recursive = args.recursive;
+    let result = dispatcher
+        .run_blocking(req.timeout_ms, move |a| a.fs_mkdir(&target, recursive))
+        .await?;
+    let evidence = json!({
+        "directoryExists": std::path::Path::new(&result.path).is_dir()
+    });
+    Ok((to_json(result)?, Some(evidence), false))
+}
+
+async fn fs_rmdir_if_empty(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsPathRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    let target = resolve_new_scoped_path(&args.path, &roots)?;
+    let result = dispatcher
+        .run_blocking(req.timeout_ms, move |a| {
+            a.fs_rmdir_if_empty(&target, &roots)
+        })
+        .await?;
+    Ok((to_json(result)?, None, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::json;
+
+    use crate::contract::{CapabilityInvokeRequest, InvocationScope, ResponseStatus};
+    use crate::dispatcher::CapabilityDispatcher;
+    use crate::platform::mock::MockPlatformAdapter;
+
+    fn fs_req(
+        cap_id: &str,
+        root: &std::path::Path,
+        args: serde_json::Value,
+    ) -> CapabilityInvokeRequest {
+        CapabilityInvokeRequest {
+            request_id: "req-fs".to_string(),
+            execution_id: "exec-fs".to_string(),
+            capability_id: cap_id.to_string(),
+            lease_id: None,
+            timeout_ms: None,
+            scope: InvocationScope {
+                allowed_app_bundle_ids: vec![],
+                allowed_paths: vec![root.to_string_lossy().to_string()],
+            },
+            arguments: args,
+        }
+    }
+
+    #[tokio::test]
+    async fn scan_inspect_hash_mkdir_and_rmdir_enforce_safety_and_accuracy() {
+        let dispatcher = CapabilityDispatcher::with_adapter(Arc::new(MockPlatformAdapter::new()));
+        let base = std::env::temp_dir().join("dap-fs-capabilities-test");
+        let outside = std::env::temp_dir().join("dap-fs-outside-test");
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        // Populate test fixtures
+        let pdf_a = base.join("invoice.pdf");
+        let pdf_dup = base.join("invoice (1).pdf");
+        let spoofed_img = base.join("photo.jpg");
+        let text_note = base.join("scan_01.txt");
+        let partial_dl = base.join("installer.crdownload");
+        let secret = outside.join("secret.txt");
+
+        std::fs::write(&pdf_a, b"%PDF-1.4\n1 0 obj\n(Invoice #1042 Acme Corp)\n").unwrap();
+        std::fs::write(&pdf_dup, b"%PDF-1.4\n1 0 obj\n(Invoice #1042 Acme Corp)\n").unwrap();
+        std::fs::write(
+            &spoofed_img,
+            [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00],
+        )
+        .unwrap();
+        std::fs::write(&text_note, b"Passport renewal application receipt 2026").unwrap();
+        std::fs::write(&partial_dl, b"partial-bytes").unwrap();
+        std::fs::write(&secret, b"top-secret").unwrap();
+
+        #[cfg(unix)]
+        {
+            let link_path = base.join("escape_link.txt");
+            std::os::unix::fs::symlink(&secret, &link_path).unwrap();
+        }
+
+        // 1. Scan directory -> skips escaping symlink, flags .crdownload
+        let scan_res = dispatcher
+            .invoke(fs_req("native.fs.scan@1", &base, json!({ "path": base })))
+            .await;
+        assert_eq!(scan_res.status, ResponseStatus::Ok);
+        assert!(scan_res.untrusted_data);
+        let scan_val = scan_res.result.unwrap();
+        assert_eq!(scan_val["skippedCount"], 1);
+        let entries = scan_val["entries"].as_array().unwrap();
+        let partial = entries
+            .iter()
+            .find(|e| e["name"] == "installer.crdownload")
+            .unwrap();
+        assert_eq!(partial["isPartialDownload"], true);
+
+        // 2. Inspect -> catches PNG-in-JPG mismatch & extracts local text snippet
+        let inspect_res = dispatcher
+            .invoke(fs_req(
+                "native.fs.inspect@1",
+                &base,
+                json!({
+                    "paths": [
+                        spoofed_img.to_string_lossy(),
+                        text_note.to_string_lossy(),
+                        pdf_a.to_string_lossy()
+                    ],
+                    "readProvenance": false,
+                    "sniffMagicBytes": true,
+                    "readTextSnippet": true
+                }),
+            ))
+            .await;
+        assert_eq!(inspect_res.status, ResponseStatus::Ok);
+        let items = inspect_res.result.unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert_eq!(items[0]["detectedMime"], "image/png");
+        assert_eq!(items[0]["extensionMismatch"], true);
+        assert!(items[1]["textSnippet"]
+            .as_str()
+            .unwrap()
+            .contains("Passport renewal"));
+        assert!(items[2]["textSnippet"]
+            .as_str()
+            .unwrap()
+            .contains("Invoice #1042"));
+
+        // 3. Hash -> identical SHA-256 for invoice.pdf and invoice (1).pdf
+        let hash_res = dispatcher
+            .invoke(fs_req(
+                "native.fs.hash@1",
+                &base,
+                json!({ "paths": [pdf_a.to_string_lossy(), pdf_dup.to_string_lossy()] }),
+            ))
+            .await;
+        assert_eq!(hash_res.status, ResponseStatus::Ok);
+        let hashes = hash_res.result.unwrap()["hashes"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert_eq!(hashes[0]["sha256"], hashes[1]["sha256"]);
+
+        // 4. Mkdir + Rmdir_if_empty -> creates, refuses non-empty, deletes empty, refuses root
+        let work_dir = base.join("Work");
+        let mk_res = dispatcher
+            .invoke(fs_req(
+                "native.fs.mkdir@1",
+                &base,
+                json!({ "path": work_dir.to_string_lossy() }),
+            ))
+            .await;
+        assert_eq!(mk_res.status, ResponseStatus::Ok);
+        assert_eq!(mk_res.result.unwrap()["created"], true);
+
+        let rm_root = dispatcher
+            .invoke(fs_req(
+                "native.fs.rmdir_if_empty@1",
+                &base,
+                json!({ "path": base.to_string_lossy() }),
+            ))
+            .await;
+        assert_eq!(rm_root.status, ResponseStatus::Error);
+
+        let rm_work = dispatcher
+            .invoke(fs_req(
+                "native.fs.rmdir_if_empty@1",
+                &base,
+                json!({ "path": work_dir.to_string_lossy() }),
+            ))
+            .await;
+        assert_eq!(rm_work.status, ResponseStatus::Ok);
+        assert_eq!(rm_work.result.unwrap()["removed"], true);
+
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
 }

@@ -1,0 +1,194 @@
+{
+  "schemaVersion": "1.0",
+  "id": "workspace-organizer",
+  "version": "1.0.0",
+  "name": "Smart Workspace Organizer",
+  "description": "Tags files using filename patterns, magic bytes, local text headers, and file provenance, isolates exact SHA-256 duplicates, previews the new folder tree, and executes moves with conflict-safe rollback.",
+  "category": "file-management",
+  "executionMode": "DETERMINISTIC",
+  "connectivity": "OFFLINE_CAPABLE",
+  "reversibility": "REVERSIBLE",
+  "inputSchema": {
+    "fields": [
+      {
+        "name": "targetDirectory",
+        "label": "Folder to Organize",
+        "type": "DIRECTORY",
+        "required": true,
+        "description": "Approved folder (for example Downloads or Desktop) to analyze and organize."
+      },
+      {
+        "name": "defaultLowConfidenceAction",
+        "label": "Low-Confidence File Handling",
+        "type": "SINGLE_SELECT",
+        "required": false,
+        "defaultValue": "LEAVE_IN_PLACE",
+        "options": ["LEAVE_IN_PLACE", "MOVE_TO_NEEDS_REVIEW", "FALLBACK_BY_TYPE"],
+        "description": "Default action applied automatically if you skip manual review for ambiguous files."
+      },
+      {
+        "name": "deduplicateByContent",
+        "label": "Detect Exact SHA-256 Duplicates",
+        "type": "BOOLEAN",
+        "required": false,
+        "defaultValue": true,
+        "description": "Isolate byte-identical copies into _Duplicates/ instead of filing duplicates twice."
+      },
+      {
+        "name": "includeSubfolders",
+        "label": "Include Subfolders",
+        "type": "BOOLEAN",
+        "required": false,
+        "defaultValue": false,
+        "description": "Scan nested subfolders (up to depth 3) in addition to top-level files."
+      },
+      {
+        "name": "privateKeywords",
+        "label": "Custom Private Keywords (Optional)",
+        "type": "TEXT",
+        "required": false,
+        "description": "Comma-separated keywords routed into a Private folder (for example confidential, medical)."
+      },
+      {
+        "name": "dryRunOnly",
+        "label": "Preview Only (Dry Run)",
+        "type": "BOOLEAN",
+        "required": false,
+        "defaultValue": false,
+        "description": "Generate the full tag analysis and duplicate report without moving any files."
+      }
+    ]
+  },
+  "requiredCapabilities": [
+    "native.fs.scan@1",
+    "native.fs.inspect@1",
+    "native.fs.hash@1",
+    "native.fs.mkdir@1",
+    "native.fs.move@1",
+    "native.fs.rmdir_if_empty@1",
+    "compute.workspace_organizer.select_hash_candidates@1",
+    "compute.workspace_organizer.plan@1",
+    "runtime.organization.apply_plan@1"
+  ],
+  "interactionConstraints": {
+    "allowedStrategies": ["HEADLESS", "OBSERVATION"],
+    "allowVisualControl": false,
+    "pathScopeInputFields": ["targetDirectory"],
+    "allowedAppBundleIds": []
+  },
+  "steps": [
+    {
+      "id": "scan_files",
+      "name": "Scan directory entries",
+      "type": "TOOL",
+      "capabilityId": "native.fs.scan@1",
+      "arguments": {
+        "path": "{{inputs.targetDirectory}}",
+        "recursive": "{{inputs.includeSubfolders}}",
+        "includeHidden": false
+      },
+      "next": "hash_candidates"
+    },
+    {
+      "id": "hash_candidates",
+      "name": "Select inspectable files and duplicate size candidates",
+      "type": "TOOL",
+      "capabilityId": "compute.workspace_organizer.select_hash_candidates@1",
+      "arguments": {
+        "entries": "{{steps.scan_files.result.entries}}",
+        "deduplicateByContent": "{{inputs.deduplicateByContent}}"
+      },
+      "next": "inspect_files"
+    },
+    {
+      "id": "inspect_files",
+      "name": "Inspect magic bytes, provenance, and text headers",
+      "type": "TOOL",
+      "capabilityId": "native.fs.inspect@1",
+      "arguments": {
+        "paths": "{{steps.hash_candidates.result.inspectPaths}}",
+        "readProvenance": true,
+        "sniffMagicBytes": true,
+        "readTextSnippet": true
+      },
+      "next": "hash_duplicates"
+    },
+    {
+      "id": "hash_duplicates",
+      "name": "Compute SHA-256 digests for duplicate candidates",
+      "type": "TOOL",
+      "capabilityId": "native.fs.hash@1",
+      "arguments": {
+        "paths": "{{steps.hash_candidates.result.candidatePaths}}"
+      },
+      "next": "build_plan"
+    },
+    {
+      "id": "build_plan",
+      "name": "Classify tags and build OrganizationPlan",
+      "type": "TOOL",
+      "capabilityId": "compute.workspace_organizer.plan@1",
+      "arguments": {
+        "rootDirectory": "{{steps.scan_files.result.rootPath}}",
+        "entries": "{{steps.scan_files.result.entries}}",
+        "inspectItems": "{{steps.inspect_files.result.items}}",
+        "hashes": "{{steps.hash_duplicates.result.hashes}}",
+        "defaultLowConfidenceAction": "{{inputs.defaultLowConfidenceAction}}",
+        "privateKeywords": "{{inputs.privateKeywords}}"
+      },
+      "next": "check_dry_run"
+    },
+    {
+      "id": "check_dry_run",
+      "name": "Check dry-run preference",
+      "type": "CONDITION",
+      "expression": {
+        "left": "{{inputs.dryRunOnly}}",
+        "operator": "EQUALS",
+        "right": true
+      },
+      "onTrue": "verify_plan",
+      "onFalse": "approve_plan"
+    },
+    {
+      "id": "approve_plan",
+      "name": "Preview proposed folder structure",
+      "type": "APPROVAL",
+      "prompt": "Review the proposed organization plan for {{steps.scan_files.result.rootPath}} before moving files.",
+      "impact": {
+        "plan": "{{steps.build_plan.result}}"
+      },
+      "next": "apply_plan"
+    },
+    {
+      "id": "apply_plan",
+      "name": "Apply organization plan with rollback journal",
+      "type": "TOOL",
+      "capabilityId": "runtime.organization.apply_plan@1",
+      "arguments": {
+        "plan": "{{steps.build_plan.result}}",
+        "overrides": "{{steps.approve_plan.overrides}}"
+      },
+      "next": "verify_applied"
+    },
+    {
+      "id": "verify_applied",
+      "name": "Verify moved files",
+      "type": "VERIFY",
+      "assertion": {
+        "path": "steps.apply_plan.result.verified",
+        "operator": "EQUALS",
+        "expected": true
+      }
+    },
+    {
+      "id": "verify_plan",
+      "name": "Verify dry-run plan generated",
+      "type": "VERIFY",
+      "assertion": {
+        "path": "steps.build_plan.result.planId",
+        "operator": "NON_EMPTY"
+      }
+    }
+  ]
+}
