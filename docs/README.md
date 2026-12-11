@@ -1,0 +1,12 @@
+# Documentation (`docs/`)
+
+Architecture, product, developer workflow, and decision documentation for the Desktop Automation Platform.
+
+## Contents
+
+- [product-vision.md](./product-vision.md) — Product principles, workflow model, universal desktop interaction goals, and MVP criteria.
+- [high-level-architecture.md](./high-level-architecture.md) — System topology, layer boundaries, security/IPC posture, and MVP milestones.
+- [development-guide.md](./development-guide.md) — Day-to-day commands across React/Tauri, Rust, and Spring Boot.
+- `decisions/` — Architecture Decision Records (ADRs):
+  - [0001-local-backend-lifecycle-and-ipc.md](./decisions/0001-local-backend-lifecycle-and-ipc.md)
+  - [0002-desktop-execution-engine-and-native-ipc.md](./decisions/0002-desktop-execution-engine-and-native-ipc.md)

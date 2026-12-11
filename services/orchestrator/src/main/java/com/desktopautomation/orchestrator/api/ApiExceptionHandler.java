@@ -1,5 +1,6 @@
 package com.desktopautomation.orchestrator.api;
 
+import com.desktopautomation.orchestrator.engine.CapabilityPolicyValidator.PolicyViolationException;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleBadRequest(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ApiErrorResponse("BAD_REQUEST", ex.getMessage(), Instant.now()));
+    }
+
+    @ExceptionHandler(PolicyViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handlePolicyViolation(PolicyViolationException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiErrorResponse("POLICY_DENIED", ex.getMessage(), Instant.now()));
     }
 
     @ExceptionHandler(Exception.class)

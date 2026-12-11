@@ -1,50 +1,51 @@
-mod backend;
+mod commands;
+mod features;
+mod state;
+mod utils;
 
 use std::sync::Arc;
+
 use tauri::{Manager, RunEvent};
 
-use crate::backend::{BackendManager, BackendStatusSnapshot};
-
-#[tauri::command]
-async fn get_backend_status(
-    manager: tauri::State<'_, Arc<BackendManager>>,
-) -> Result<BackendStatusSnapshot, String> {
-    Ok(manager.snapshot().await)
-}
-
-#[tauri::command]
-async fn check_backend_health(
-    app: tauri::AppHandle,
-    manager: tauri::State<'_, Arc<BackendManager>>,
-) -> Result<BackendStatusSnapshot, String> {
-    Ok(manager.check_health(&app).await)
-}
-
-#[tauri::command]
-async fn restart_backend(
-    app: tauri::AppHandle,
-    manager: tauri::State<'_, Arc<BackendManager>>,
-) -> Result<BackendStatusSnapshot, String> {
-    manager.restart(&app).await
-}
+use crate::commands::backend_commands::{
+    check_backend_health, get_backend_status, restart_backend,
+};
+use crate::commands::engine_commands::{get_engine_status, interrupt_control_lock};
+use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let manager = Arc::new(BackendManager::new());
+    let app_state = Arc::new(AppState::new());
+    let exit_state = Arc::clone(&app_state);
 
     let app = tauri::Builder::default()
-        .manage(Arc::clone(&manager))
+        .manage(Arc::clone(&app_state))
         .invoke_handler(tauri::generate_handler![
             get_backend_status,
             check_backend_health,
-            restart_backend
+            restart_backend,
+            get_engine_status,
+            interrupt_control_lock
         ])
         .setup(|app| {
             let handle = app.handle().clone();
-            let manager_state = Arc::clone(app.state::<Arc<BackendManager>>().inner());
+            let startup_state = Arc::clone(app.state::<Arc<AppState>>().inner());
 
+            // Boot the local Rust native capability server first so its ephemeral loopback URL
+            // and per-launch token can be injected into the Spring Boot orchestrator process.
             tauri::async_runtime::spawn(async move {
-                manager_state.start_and_monitor(handle).await;
+                match startup_state.native_bridge.start_server().await {
+                    Ok(endpoint) => {
+                        startup_state.backend.set_native_endpoint(endpoint).await;
+                    }
+                    Err(err) => {
+                        eprintln!("Failed to start native capability server: {err}");
+                    }
+                }
+
+                Arc::clone(&startup_state.backend)
+                    .start_and_monitor(handle)
+                    .await;
             });
 
             Ok(())
@@ -54,7 +55,10 @@ pub fn run() {
 
     app.run(move |_app_handle, event| {
         if let RunEvent::Exit = event {
-            tauri::async_runtime::block_on(manager.stop());
+            tauri::async_runtime::block_on(async {
+                exit_state.backend.stop().await;
+                exit_state.native_bridge.shutdown().await;
+            });
         }
     });
 }

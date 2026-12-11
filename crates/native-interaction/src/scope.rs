@@ -1,0 +1,316 @@
+use std::path::{Component, Path, PathBuf};
+
+use crate::contract::{CapabilityError, CapabilityErrorCode, InvocationScope};
+
+pub const MAX_ELEMENT_VALUE_BYTES: usize = 4096;
+pub const MAX_INSPECT_DEPTH_DEFAULT: usize = 4;
+pub const MAX_INSPECT_DEPTH_HARD_CAP: usize = 12;
+pub const MAX_INSPECT_NODES_DEFAULT: usize = 250;
+pub const MAX_INSPECT_NODES_HARD_CAP: usize = 1000;
+
+const RESTRICTED_BUNDLE_IDS: &[&str] = &[
+    "com.apple.SecurityAgent",
+    "com.apple.keychainaccess",
+    "com.apple.LocalAuthentication.UIAgent",
+    "com.apple.loginwindow",
+];
+
+pub fn truncate_untrusted_text(value: Option<String>) -> Option<String> {
+    value.map(|s| {
+        if s.len() <= MAX_ELEMENT_VALUE_BYTES {
+            s
+        } else {
+            let mut end = MAX_ELEMENT_VALUE_BYTES;
+            while end > 0 && !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            format!("{}...[truncated]", &s[..end])
+        }
+    })
+}
+
+pub fn validate_target_app_allowed(
+    self_pid: i32,
+    target_pid: i32,
+    target_bundle_id: Option<&str>,
+    scope: &InvocationScope,
+) -> Result<(), CapabilityError> {
+    if target_pid == self_pid {
+        return Err(unsafe_target_error(
+            "Self-targeting the Desktop Automation Platform host process is not permitted.",
+        ));
+    }
+
+    if let Some(bundle_id) = target_bundle_id {
+        if RESTRICTED_BUNDLE_IDS
+            .iter()
+            .any(|restricted| restricted.eq_ignore_ascii_case(bundle_id))
+        {
+            return Err(unsafe_target_error(&format!(
+                "Target application '{bundle_id}' is a protected security prompt."
+            )));
+        }
+
+        if !scope.allowed_app_bundle_ids.is_empty()
+            && !scope
+                .allowed_app_bundle_ids
+                .iter()
+                .any(|allowed| allowed.eq_ignore_ascii_case(bundle_id))
+        {
+            return Err(unsafe_target_error(&format!(
+                "Target application '{bundle_id}' is outside the granted workflow scope."
+            )));
+        }
+    } else if !scope.allowed_app_bundle_ids.is_empty() {
+        return Err(unsafe_target_error(
+            "Target application bundle identifier could not be verified against granted scope.",
+        ));
+    }
+
+    Ok(())
+}
+
+pub fn validate_element_role_not_sensitive(role: &str) -> Result<(), CapabilityError> {
+    if role.eq_ignore_ascii_case("AXSecureTextField") {
+        return Err(unsafe_target_error(
+            "Interacting with secure password fields (AXSecureTextField) is blocked by default.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_hotkey_allowed(key: &str, modifiers: &[String]) -> Result<(), CapabilityError> {
+    let normalized_key = key.trim().to_ascii_lowercase();
+    if normalized_key.is_empty() {
+        return Err(CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: "Hotkey 'key' must not be empty.".to_string(),
+            retryable: false,
+            recovery_hint: None,
+        });
+    }
+
+    let has_cmd = modifiers
+        .iter()
+        .any(|m| matches!(m.to_ascii_lowercase().as_str(), "cmd" | "command" | "meta"));
+    let has_ctrl = modifiers
+        .iter()
+        .any(|m| matches!(m.to_ascii_lowercase().as_str(), "ctrl" | "control"));
+    let has_shift = modifiers
+        .iter()
+        .any(|m| matches!(m.to_ascii_lowercase().as_str(), "shift"));
+    let has_alt = modifiers
+        .iter()
+        .any(|m| matches!(m.to_ascii_lowercase().as_str(), "alt" | "option"));
+
+    // Block macOS screen-lock (Ctrl+Cmd+Q) and force-quit / logout system chords.
+    if has_cmd && has_ctrl && normalized_key == "q" {
+        return Err(unsafe_target_error(
+            "System lock-screen shortcut is blocked.",
+        ));
+    }
+    if has_cmd && has_shift && normalized_key == "q" {
+        return Err(unsafe_target_error("System logout shortcut is blocked."));
+    }
+    if has_cmd && has_alt && normalized_key == "escape" {
+        return Err(unsafe_target_error(
+            "System Force Quit shortcut is blocked.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn canonicalize_allowed_roots(
+    allowed_paths: &[String],
+) -> Result<Vec<PathBuf>, CapabilityError> {
+    if allowed_paths.is_empty() {
+        return Err(unsafe_target_error(
+            "Filesystem operations require at least one explicitly granted path in scope.allowedPaths.",
+        ));
+    }
+
+    let mut roots = Vec::with_capacity(allowed_paths.len());
+    for raw in allowed_paths {
+        let p = Path::new(raw);
+        if !p.is_absolute() {
+            return Err(unsafe_target_error(&format!(
+                "Allowed scope path '{raw}' must be absolute."
+            )));
+        }
+        let canonical = std::fs::canonicalize(p).map_err(|err| {
+            unsafe_target_error(&format!(
+                "Allowed scope path '{raw}' could not be canonicalized: {err}"
+            ))
+        })?;
+        if canonical.parent().is_none() {
+            return Err(unsafe_target_error(
+                "Root filesystem '/' cannot be granted as an allowed scope.",
+            ));
+        }
+        roots.push(canonical);
+    }
+
+    Ok(roots)
+}
+
+pub fn resolve_existing_scoped_path(
+    raw_path: &str,
+    allowed_roots: &[PathBuf],
+) -> Result<PathBuf, CapabilityError> {
+    reject_parent_traversal(raw_path)?;
+    let candidate = Path::new(raw_path);
+    if !candidate.is_absolute() {
+        return Err(unsafe_target_error("Filesystem paths must be absolute."));
+    }
+    let canonical = std::fs::canonicalize(candidate).map_err(|err| CapabilityError {
+        code: CapabilityErrorCode::InvalidRequest,
+        message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
+        retryable: false,
+        recovery_hint: None,
+    })?;
+    ensure_within_roots(&canonical, allowed_roots)?;
+    Ok(canonical)
+}
+
+pub fn resolve_destination_scoped_path(
+    raw_path: &str,
+    allowed_roots: &[PathBuf],
+) -> Result<PathBuf, CapabilityError> {
+    reject_parent_traversal(raw_path)?;
+    let candidate = Path::new(raw_path);
+    if !candidate.is_absolute() {
+        return Err(unsafe_target_error("Destination path must be absolute."));
+    }
+    let parent = candidate
+        .parent()
+        .ok_or_else(|| unsafe_target_error("Destination path must include a parent directory."))?;
+    let file_name = candidate
+        .file_name()
+        .ok_or_else(|| unsafe_target_error("Destination path must include a target file name."))?;
+    let canonical_parent = std::fs::canonicalize(parent).map_err(|err| CapabilityError {
+        code: CapabilityErrorCode::InvalidRequest,
+        message: format!("Destination parent directory cannot be resolved: {err}"),
+        retryable: false,
+        recovery_hint: None,
+    })?;
+    ensure_within_roots(&canonical_parent, allowed_roots)?;
+    Ok(canonical_parent.join(file_name))
+}
+
+fn reject_parent_traversal(raw_path: &str) -> Result<(), CapabilityError> {
+    for component in Path::new(raw_path).components() {
+        if matches!(component, Component::ParentDir) {
+            return Err(unsafe_target_error(
+                "Path traversal ('..') is not permitted in filesystem capability requests.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn ensure_within_roots(path: &Path, roots: &[PathBuf]) -> Result<(), CapabilityError> {
+    if roots.iter().any(|root| path.starts_with(root)) {
+        Ok(())
+    } else {
+        Err(unsafe_target_error(&format!(
+            "Path '{}' is outside granted scope.allowedPaths.",
+            path.display()
+        )))
+    }
+}
+
+pub fn constant_time_eq(expected: &str, provided: &str) -> bool {
+    let a = expected.as_bytes();
+    let b = provided.as_bytes();
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub fn unsafe_target_error(message: &str) -> CapabilityError {
+    CapabilityError {
+        code: CapabilityErrorCode::UnsafeTargetRejected,
+        message: message.to_string(),
+        retryable: false,
+        recovery_hint: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_self_and_security_bundle_targets() {
+        let scope = InvocationScope::default();
+        let err = validate_target_app_allowed(100, 100, Some("com.example.app"), &scope)
+            .expect_err("self pid must be rejected");
+        assert_eq!(err.code, CapabilityErrorCode::UnsafeTargetRejected);
+
+        let sec_err =
+            validate_target_app_allowed(100, 200, Some("com.apple.SecurityAgent"), &scope)
+                .expect_err("SecurityAgent must be rejected");
+        assert_eq!(sec_err.code, CapabilityErrorCode::UnsafeTargetRejected);
+    }
+
+    #[test]
+    fn enforces_bundle_scope_and_sensitive_roles() {
+        let scope = InvocationScope {
+            allowed_app_bundle_ids: vec!["com.apple.TextEdit".to_string()],
+            allowed_paths: vec![],
+        };
+        validate_target_app_allowed(100, 200, Some("com.apple.TextEdit"), &scope)
+            .expect("granted bundle should pass");
+        assert!(validate_target_app_allowed(100, 200, Some("com.apple.Safari"), &scope).is_err());
+        assert!(validate_element_role_not_sensitive("AXSecureTextField").is_err());
+        assert!(validate_element_role_not_sensitive("AXTextField").is_ok());
+    }
+
+    #[test]
+    fn prevents_path_traversal_and_escape_outside_allowed_roots() {
+        let tmp = std::env::temp_dir().join("dap-scope-test");
+        let allowed = tmp.join("allowed");
+        let outside = tmp.join("outside");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&allowed).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(allowed.join("ok.txt"), b"ok").unwrap();
+        std::fs::write(outside.join("secret.txt"), b"no").unwrap();
+
+        let roots =
+            canonicalize_allowed_roots(&[allowed.to_string_lossy().to_string()]).expect("roots");
+
+        let ok = resolve_existing_scoped_path(&allowed.join("ok.txt").to_string_lossy(), &roots);
+        assert!(ok.is_ok());
+
+        let traversal = resolve_existing_scoped_path(
+            &format!("{}/../outside/secret.txt", allowed.display()),
+            &roots,
+        );
+        assert_eq!(
+            traversal.unwrap_err().code,
+            CapabilityErrorCode::UnsafeTargetRejected
+        );
+
+        let escaped =
+            resolve_existing_scoped_path(&outside.join("secret.txt").to_string_lossy(), &roots);
+        assert_eq!(
+            escaped.unwrap_err().code,
+            CapabilityErrorCode::UnsafeTargetRejected
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn constant_time_compare_works() {
+        assert!(constant_time_eq("abc123", "abc123"));
+        assert!(!constant_time_eq("abc123", "abc124"));
+        assert!(!constant_time_eq("abc123", "abc12"));
+    }
+}

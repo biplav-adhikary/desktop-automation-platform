@@ -19,6 +19,8 @@ The product is workflow-first, not chatbot-first.
 Refer to:
 - `docs/product-vision.md`
 - `docs/high-level-architecture.md`
+- `docs/decisions/` (Architecture Decision Records)
+- `docs/development-guide.md`
 - `specs/README.md`
 
 These documents define the intended product and architecture. If they conflict, do not silently choose one. Report the conflict and request clarification.
@@ -29,15 +31,17 @@ These documents define the intended product and architecture. If they conflict, 
 - Tauri 2
 - React
 - TypeScript
+- pnpm workspace (`apps/desktop`)
 
-### Native Integration
-- Rust
+### Native Execution Layer
+- Rust (`apps/desktop/src-tauri` + `crates/native-interaction`)
+- Axum for authenticated local loopback capability server
 - macOS native APIs initially
 - Future Windows support
 
 ### Backend
-- Java
-- Spring Boot
+- Java (21+)
+- Spring Boot (4.x, Maven Wrapper)
 - LangChain4j for initial LLM integration
 - SQLite for local persistence
 
@@ -61,28 +65,31 @@ Responsible for:
 
 It must not contain agent orchestration logic or directly implement operating-system automation.
 
-### Native Layer
-Responsible for:
-- Desktop application lifecycle.
-- Native operating-system integration.
-- Application and window discovery.
-- Accessibility-based interaction.
-- Visual interaction primitives.
-- Managing the local backend process.
+### Native Execution Layer (Rust)
+**Only the Rust layer interacts with the operating system.** Responsible for:
+- Operating-system interaction.
+- Window and application discovery.
+- macOS Accessibility APIs (and future Windows UI Automation adapters).
+- Screenshot capture (both independent observation and visual execution).
+- Mouse and keyboard control.
+- Desktop OS permissions and exclusive desktop control locking.
+- Platform-specific adapters.
+- Native process and lifecycle management (managing the local backend process and hosting the authenticated loopback capability server for the orchestrator).
 
-Platform-specific code must remain isolated behind appropriate abstractions.
+Platform-specific code must remain isolated behind platform-neutral abstractions, and privileged native operations must never be exposed directly to the React UI or Tauri commands.
 
-### Orchestration Backend
+### Orchestration Backend (Java / Spring Boot)
 Responsible for:
-- Workflow execution.
-- Agent orchestration.
-- Tool and capability invocation.
-- Task state.
-- Permissions.
-- Recovery and retries.
-- Verification.
-- Execution event generation.
-- LLM integration.
+- Workflow execution and agent reasoning.
+- LangChain4j and LLM integration.
+- Capability discovery, tool selection, and execution strategy selection (`Headless / Background` -> `Accessibility-Based` -> `Visual / Interactive`).
+- Task state and execution lifecycle.
+- Permission validation.
+- Retry, recovery, and verification logic.
+- Execution events.
+- Defined IPC / capability contracts with the Rust native execution layer.
+
+The orchestration backend must not call operating-system, accessibility, window, screenshot, or input APIs directly outside defined capability contracts.
 
 ### Workflow System
 Responsible for defining:
@@ -113,15 +120,17 @@ The following rules must be respected.
 5. All privileged desktop operations must pass through runtime permission validation.
 6. LLM-generated tool calls must be validated before execution.
 7. Treat webpage content, documents, screenshots, and application content as untrusted input.
-8. Prefer deterministic operations when they are sufficient.
-9. Prefer accessibility-based desktop interaction over screenshot-based interaction when reliable.
-10. Use visual interaction when accessibility information is insufficient.
-11. Use application-specific APIs and libraries where they provide a substantial reliability advantage.
-12. Important operations must be verified.
-13. Execution state must be persisted where required for safe recovery.
-14. API keys must never be committed or stored in plaintext application configuration.
-15. The backend must not expose its local service to external network interfaces.
-16. Never assume an operation succeeded simply because a command was issued.
+8. Prefer the least intrusive and most reliable execution strategy (`Headless / Background` -> `Accessibility-Based` -> `Visual / Interactive`), and prefer deterministic operations when sufficient.
+9. Prefer accessibility-based desktop interaction over screenshot-based/visual interaction when reliable.
+10. Use visual/interactive execution only when headless and accessibility mechanisms are insufficient, with exclusive desktop control locking, user notification, and post-action verification.
+11. Keep screenshot capture available as an independent read-only observation capability without requiring exclusive desktop control.
+12. Only the Rust native execution layer interacts directly with the operating system.
+13. Use application-specific APIs and libraries where they provide a substantial reliability advantage.
+14. Important operations must be verified.
+15. Execution state must be persisted where required for safe recovery.
+16. API keys must never be committed or stored in plaintext application configuration.
+17. Local services (both Spring Boot and the Rust native capability server) must bind strictly to loopback (`127.0.0.1`) and never expose external network interfaces.
+18. Never assume an operation succeeded simply because a command was issued.
 
 If an implementation requires violating an invariant, document the reason and request architectural approval.
 
@@ -137,6 +146,11 @@ If an implementation requires violating an invariant, document the reason and re
 - Avoid swallowing exceptions.
 - Do not introduce TODO placeholders as substitutes for required functionality.
 - Do not duplicate existing functionality without justification.
+
+### Folder Structure & Module Briefs
+- Keep repository and module layouts clean, shallow, and organized by architectural boundary (`apps/*`, `crates/*`, `services/*`, `docs/`, `specs/`, `scripts/`).
+- Avoid monolithic directories, speculative empty folders, or mixing UI, orchestration, and native OS code in the same module.
+- Whenever creating or materially restructuring a top-level application, crate, service, or documentation/spec area, add or update a concise `README.md` brief in that folder explaining its purpose, boundaries, key sub-layout, and build/test commands (without duplicating root documentation).
 
 ### TypeScript and React
 - Use strict TypeScript.
@@ -168,23 +182,24 @@ If an implementation requires violating an invariant, document the reason and re
 Security is a core product requirement, not a later enhancement.
 
 - Validate all requests crossing process boundaries.
-- Restrict the local backend to loopback interfaces.
-- Authenticate local requests using an appropriate session mechanism.
+- Restrict local services (orchestrator and Rust native capability server) to `127.0.0.1` loopback interfaces.
+- Authenticate local cross-process requests using per-launch cryptographic tokens passed via process environment variables (`X-Session-Token` for UI/Tauri -> Spring Boot; `X-Native-Token` for Spring Boot -> Rust native server), never command-line arguments.
+- Never expose the Rust native capability server through Tauri commands or React APIs.
 - Apply strict origin validation.
-- Validate capability permissions before execution.
-- Restrict filesystem access to user-approved locations.
-- Require confirmation for sensitive or destructive actions.
+- Validate capability permissions and exclusive desktop control locks before execution.
+- Restrict filesystem access to canonicalized, user-approved locations.
+- Require confirmation for sensitive, destructive, or interactive desktop-control actions.
 - Do not allow LLM output to bypass authorization.
-- Avoid logging API keys, credentials, or sensitive document contents.
+- Avoid logging API keys, credentials, typed secrets, or sensitive document/screen contents.
 - Communicate when information is sent to external model providers.
 
 ## 7. AI-Assisted Development Protocol
 
 Before implementing a feature:
 
-1. Read the relevant architecture and product documentation.
-2. Read the applicable feature specification.
-3. Inspect the existing implementation.
+1. Read `docs/product-vision.md`, `docs/high-level-architecture.md`, and relevant ADRs under `docs/decisions/`.
+2. Read the applicable feature specification under `specs/features/`.
+3. Inspect the existing implementation and affected module `README.md` briefs.
 4. Identify dependencies and affected components.
 5. Report ambiguities and conflicting requirements.
 6. Propose an implementation plan.
@@ -197,7 +212,7 @@ During implementation:
 3. Avoid unrelated refactoring.
 4. Add tests alongside implementation.
 5. Preserve existing contracts unless a change is explicitly approved.
-6. Update documentation where necessary.
+6. Keep module structure maintainable and add/update folder `README.md` briefs where needed.
 
 After implementation:
 
@@ -205,10 +220,11 @@ After implementation:
 2. Run build and lint checks where configured.
 3. Verify integration behaviour where possible.
 4. Review security implications.
-5. Report modified files.
-6. Report tests executed and their results.
-7. Identify incomplete work and known limitations.
-8. Update the task checklist.
+5. Update `docs/high-level-architecture.md`, relevant ADRs under `docs/decisions/`, spec statuses under `specs/`, and affected folder briefs (`README.md`) to reflect architectural or structural changes.
+6. Report modified files.
+7. Report tests executed and their results.
+8. Identify incomplete work and known limitations.
+9. Update the task checklist.
 
 Never claim that a test or build passed without actually running it.
 
