@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0",
+  "id": "folder-audit",
+  "version": "1.0.0",
+  "name": "Folder Audit",
+  "description": "Inspects a user-selected folder and summarizes its entries after confirmation.",
+  "category": "file-management",
+  "executionMode": "DETERMINISTIC",
+  "connectivity": "OFFLINE_CAPABLE",
+  "reversibility": "REVERSIBLE",
+  "inputSchema": {
+    "fields": [
+      {
+        "name": "targetDirectory",
+        "label": "Target Folder",
+        "type": "DIRECTORY",
+        "required": true,
+        "description": "Folder to inspect within approved permissions."
+      },
+      {
+        "name": "requireConfirmation",
+        "label": "Require Approval Before Summary",
+        "type": "BOOLEAN",
+        "required": false,
+        "defaultValue": true,
+        "description": "Pause for explicit user confirmation before completing the audit."
+      }
+    ]
+  },
+  "requiredCapabilities": ["native.fs.list@1"],
+  "interactionConstraints": {
+    "allowedStrategies": ["HEADLESS", "OBSERVATION"],
+    "allowVisualControl": false,
+    "pathScopeInputFields": ["targetDirectory"],
+    "allowedAppBundleIds": []
+  },
+  "steps": [
+    {
+      "id": "list_entries",
+      "name": "List folder entries",
+      "type": "TOOL",
+      "capabilityId": "native.fs.list@1",
+      "arguments": {
+        "path": "{{inputs.targetDirectory}}"
+      },
+      "next": "check_confirmation"
+    },
+    {
+      "id": "check_confirmation",
+      "name": "Check approval preference",
+      "type": "CONDITION",
+      "expression": {
+        "left": "{{inputs.requireConfirmation}}",
+        "operator": "EQUALS",
+        "right": true
+      },
+      "onTrue": "confirm_audit",
+      "onFalse": "verify_entries"
+    },
+    {
+      "id": "confirm_audit",
+      "name": "Approve audit report",
+      "type": "APPROVAL",
+      "prompt": "Confirm generating summary for {{inputs.targetDirectory}}.",
+      "next": "verify_entries"
+    },
+    {
+      "id": "verify_entries",
+      "name": "Verify entries were retrieved",
+      "type": "VERIFY",
+      "assertion": {
+        "path": "steps.list_entries.result.entries",
+        "operator": "EXISTS"
+      }
+    }
+  ]
+}
