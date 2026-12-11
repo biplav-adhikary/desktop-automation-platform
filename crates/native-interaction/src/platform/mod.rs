@@ -4,14 +4,14 @@ pub mod mock;
 #[cfg(target_os = "macos")]
 pub mod macos;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::contract::{
     AppDescriptor, CapabilityError, ElementFingerprint, ElementNode, ElementSelector, FsEntry,
-    FsMetadata, FsMoveResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest,
-    InputTypeRequest, PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact,
-    WindowDescriptor,
+    FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult, FsRmdirResult,
+    FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest, InputTypeRequest,
+    PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact, WindowDescriptor,
 };
 
 /// Result of resolving an element tree or selector query, pairing public nodes with fingerprints.
@@ -99,6 +99,33 @@ pub trait PlatformAdapter: Send + Sync {
         destination: &Path,
         overwrite: bool,
     ) -> Result<FsMoveResult, CapabilityError>;
+
+    fn fs_scan(
+        &self,
+        root: &Path,
+        allowed_roots: &[PathBuf],
+        max_depth: usize,
+        include_hidden: bool,
+        max_entries: usize,
+    ) -> Result<FsScanResult, CapabilityError>;
+
+    fn fs_inspect(
+        &self,
+        paths: &[PathBuf],
+        read_provenance: bool,
+        sniff_magic_bytes: bool,
+        read_text_snippet: bool,
+    ) -> Vec<FsInspectedItem>;
+
+    fn fs_hash(&self, paths: &[PathBuf], max_file_bytes: Option<u64>) -> Vec<FsHashedItem>;
+
+    fn fs_mkdir(&self, path: &Path, recursive: bool) -> Result<FsMkdirResult, CapabilityError>;
+
+    fn fs_rmdir_if_empty(
+        &self,
+        path: &Path,
+        allowed_roots: &[PathBuf],
+    ) -> Result<FsRmdirResult, CapabilityError>;
 }
 
 pub fn default_platform_adapter() -> Arc<dyn PlatformAdapter> {

@@ -171,6 +171,41 @@ pub fn capability_catalog() -> Vec<CapabilityDescriptor> {
             EffectClass::Write,
             "Move or rename a file within user-approved canonical paths.",
         ),
+        descriptor(
+            "native.fs.scan@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Read,
+            "Bounded scan of directory entries with symlink safety and active-download detection.",
+        ),
+        descriptor(
+            "native.fs.inspect@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Read,
+            "Inspect magic bytes, bounded local text headers, and macOS provenance attributes.",
+        ),
+        descriptor(
+            "native.fs.hash@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Read,
+            "Compute bounded streaming SHA-256 digests for duplicate candidate files.",
+        ),
+        descriptor(
+            "native.fs.mkdir@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Write,
+            "Idempotently create a directory within user-approved canonical paths.",
+        ),
+        descriptor(
+            "native.fs.rmdir_if_empty@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Write,
+            "Safely remove a directory created during execution only if it is now empty.",
+        ),
     ]
 }
 

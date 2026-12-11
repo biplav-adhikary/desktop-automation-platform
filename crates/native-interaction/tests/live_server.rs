@@ -65,7 +65,9 @@ async fn serves_real_macos_discovery_and_enforces_token_over_loopback_tcp() {
     .await;
     assert_eq!(caps_status, 200);
     let caps_json: Value = serde_json::from_str(&caps_body).unwrap();
-    assert_eq!(caps_json["capabilities"].as_array().unwrap().len(), 23);
+    let caps = caps_json["capabilities"].as_array().unwrap();
+    assert_eq!(caps.len(), 28);
+    assert!(caps.iter().any(|c| c["id"] == "native.fs.scan@1"));
 
     let invoke_perms = json!({
         "requestId": "req-live-1",

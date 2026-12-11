@@ -1,10 +1,11 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::contract::{
     AppDescriptor, CapabilityError, CapabilityErrorCode, ElementFingerprint, ElementNode,
-    ElementSelector, FsEntry, FsMetadata, FsMoveResult, InputClickRequest, InputHotkeyRequest,
+    ElementSelector, FsEntry, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult,
+    FsMoveResult, FsRmdirResult, FsScanResult, InputClickRequest, InputHotkeyRequest,
     InputScrollRequest, InputTypeRequest, PermissionsStatus, ScreenCaptureRequest,
     ScreenshotArtifact, WindowBounds, WindowDescriptor,
 };
@@ -568,6 +569,46 @@ impl PlatformAdapter for MockPlatformAdapter {
         overwrite: bool,
     ) -> Result<FsMoveResult, CapabilityError> {
         fs_ops::move_entry(source, destination, overwrite)
+    }
+
+    fn fs_scan(
+        &self,
+        root: &Path,
+        allowed_roots: &[PathBuf],
+        max_depth: usize,
+        include_hidden: bool,
+        max_entries: usize,
+    ) -> Result<FsScanResult, CapabilityError> {
+        fs_ops::scan_directory(root, allowed_roots, max_depth, include_hidden, max_entries)
+    }
+
+    fn fs_inspect(
+        &self,
+        paths: &[PathBuf],
+        _read_provenance: bool,
+        sniff_magic_bytes: bool,
+        read_text_snippet: bool,
+    ) -> Vec<FsInspectedItem> {
+        paths
+            .iter()
+            .map(|p| fs_ops::inspect_file_core(p, sniff_magic_bytes, read_text_snippet))
+            .collect()
+    }
+
+    fn fs_hash(&self, paths: &[PathBuf], max_file_bytes: Option<u64>) -> Vec<FsHashedItem> {
+        fs_ops::hash_files_sha256(paths, max_file_bytes)
+    }
+
+    fn fs_mkdir(&self, path: &Path, recursive: bool) -> Result<FsMkdirResult, CapabilityError> {
+        fs_ops::mkdir_scoped(path, recursive)
+    }
+
+    fn fs_rmdir_if_empty(
+        &self,
+        path: &Path,
+        allowed_roots: &[PathBuf],
+    ) -> Result<FsRmdirResult, CapabilityError> {
+        fs_ops::rmdir_if_empty(path, allowed_roots)
     }
 }
 

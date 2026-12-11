@@ -1,5 +1,6 @@
 package com.desktopautomation.orchestrator.runtime;
 
+import com.desktopautomation.orchestrator.organizer.RollbackService;
 import com.desktopautomation.orchestrator.profile.ProfileResolver;
 import java.util.List;
 import java.util.Map;
@@ -14,17 +15,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Client-agnostic REST API for starting, controlling, and observing executions. */
+/** Client-agnostic REST API for starting, controlling, observing, and undoing executions. */
 @RestController
 @RequestMapping("/api/v1/executions")
 public class ExecutionController {
 
     private final WorkflowRuntimeService runtimeService;
+    private final RollbackService rollbackService;
     private final ProfileResolver profileResolver;
 
     public ExecutionController(
-            WorkflowRuntimeService runtimeService, ProfileResolver profileResolver) {
+            WorkflowRuntimeService runtimeService,
+            RollbackService rollbackService,
+            ProfileResolver profileResolver) {
         this.runtimeService = runtimeService;
+        this.rollbackService = rollbackService;
         this.profileResolver = profileResolver;
     }
 
@@ -106,6 +111,15 @@ public class ExecutionController {
             @RequestBody ApprovalDecisionRequest request) {
         String profileId = profileResolver.resolveProfileId(profileHeader);
         return runtimeService.decideApproval(profileId, id, approvalId, request, async);
+    }
+
+    @PostMapping("/{id}/undo")
+    public ExecutionResponse undoExecution(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String id) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return rollbackService.undoExecution(profileId, id);
     }
 
     @GetMapping("/{id}/events")

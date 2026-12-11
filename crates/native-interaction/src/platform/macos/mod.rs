@@ -3,15 +3,16 @@ mod capture;
 mod fs;
 mod input;
 mod permissions;
+pub mod provenance;
 mod windows;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::contract::{
     AppDescriptor, CapabilityError, ElementFingerprint, ElementNode, ElementSelector, FsEntry,
-    FsMetadata, FsMoveResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest,
-    InputTypeRequest, PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact,
-    WindowDescriptor,
+    FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult, FsRmdirResult,
+    FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest, InputTypeRequest,
+    PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact, WindowDescriptor,
 };
 use crate::platform::{InspectTreeOutcome, PlatformAdapter, ResolvedElementMatch};
 
@@ -151,5 +152,42 @@ impl PlatformAdapter for MacOsPlatformAdapter {
         overwrite: bool,
     ) -> Result<FsMoveResult, CapabilityError> {
         fs::move_file(source, destination, overwrite)
+    }
+
+    fn fs_scan(
+        &self,
+        root: &Path,
+        allowed_roots: &[PathBuf],
+        max_depth: usize,
+        include_hidden: bool,
+        max_entries: usize,
+    ) -> Result<FsScanResult, CapabilityError> {
+        fs::scan(root, allowed_roots, max_depth, include_hidden, max_entries)
+    }
+
+    fn fs_inspect(
+        &self,
+        paths: &[PathBuf],
+        read_provenance: bool,
+        sniff_magic_bytes: bool,
+        read_text_snippet: bool,
+    ) -> Vec<FsInspectedItem> {
+        fs::inspect_files(paths, read_provenance, sniff_magic_bytes, read_text_snippet)
+    }
+
+    fn fs_hash(&self, paths: &[PathBuf], max_file_bytes: Option<u64>) -> Vec<FsHashedItem> {
+        fs::hash_files(paths, max_file_bytes)
+    }
+
+    fn fs_mkdir(&self, path: &Path, recursive: bool) -> Result<FsMkdirResult, CapabilityError> {
+        fs::mkdir(path, recursive)
+    }
+
+    fn fs_rmdir_if_empty(
+        &self,
+        path: &Path,
+        allowed_roots: &[PathBuf],
+    ) -> Result<FsRmdirResult, CapabilityError> {
+        fs::rmdir_if_empty(path, allowed_roots)
     }
 }
