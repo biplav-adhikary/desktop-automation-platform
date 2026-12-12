@@ -51,7 +51,17 @@ export interface EngineStatusDto {
   capabilities: CapabilityDescriptorDto[];
 }
 
+export interface DiagnosticsStatusDto {
+  diagnosticLoggingEnabled: boolean;
+  logsDirectory: string;
+  orchestratorLogFile: string;
+  hostLogFile: string;
+  effectiveLevelSummary: string;
+}
+
 export const BACKEND_STATUS_CHANGED_EVENT = "backend://status-changed";
+export const DIAGNOSTICS_LOGGING_CHANGED_EVENT =
+  "diagnostics://logging-changed";
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -83,6 +93,31 @@ export async function openPermissionSettings(
   permission: PermissionSettingsKind,
 ): Promise<void> {
   return invoke<void>("open_permission_settings", { permission });
+}
+
+export async function getDiagnosticsStatus(): Promise<DiagnosticsStatusDto> {
+  return invoke<DiagnosticsStatusDto>("get_diagnostics_status");
+}
+
+export async function setDiagnosticLogging(
+  enabled: boolean,
+): Promise<DiagnosticsStatusDto> {
+  return invoke<DiagnosticsStatusDto>("set_diagnostic_logging", { enabled });
+}
+
+export async function openLogsFolder(): Promise<void> {
+  return invoke<void>("open_logs_folder");
+}
+
+export async function subscribeDiagnosticsLogging(
+  onUpdate: (status: DiagnosticsStatusDto) => void,
+): Promise<UnlistenFn> {
+  return listen<DiagnosticsStatusDto>(
+    DIAGNOSTICS_LOGGING_CHANGED_EVENT,
+    (event) => {
+      onUpdate(event.payload);
+    },
+  );
 }
 
 export async function subscribeBackendStatus(

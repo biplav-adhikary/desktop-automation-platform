@@ -9,12 +9,13 @@ use tokio::sync::Mutex;
 use crate::features::backend::client::OrchestratorHttpClient;
 use crate::features::backend::config::{
     allocate_loopback_port, generate_session_token, resolve_orchestrator_launch_target,
-    validate_loopback_dev_url, OrchestratorLaunchTarget,
+    resolve_workflows_dir, validate_loopback_dev_url, OrchestratorLaunchTarget,
 };
 use crate::features::backend::models::{
     BackendLifecycleState, BackendStatusSnapshot, NativeServerEndpoint,
     BACKEND_STATUS_CHANGED_EVENT,
 };
+use crate::features::diagnostics::service::DiagnosticsService;
 use crate::features::native_bridge::service::NativeBridgeService;
 use crate::utils::time::current_utc_timestamp;
 
@@ -39,14 +40,19 @@ pub struct BackendLifecycleService {
     state: Mutex<BackendRuntimeState>,
     http_client: OrchestratorHttpClient,
     native_bridge: Arc<NativeBridgeService>,
+    diagnostics: Arc<DiagnosticsService>,
 }
 
 impl BackendLifecycleService {
-    pub fn new(native_bridge: Arc<NativeBridgeService>) -> Self {
+    pub fn new(
+        native_bridge: Arc<NativeBridgeService>,
+        diagnostics: Arc<DiagnosticsService>,
+    ) -> Self {
         Self {
             state: Mutex::new(BackendRuntimeState::default()),
             http_client: OrchestratorHttpClient::new(),
             native_bridge,
+            diagnostics,
         }
     }
 
@@ -90,9 +96,32 @@ impl BackendLifecycleService {
             .await
     }
 
+    /// Updates the running orchestrator's log level live via `PUT /api/v1/system/logging`
+    /// without restarting the process.
+    pub async fn sync_logging_level(&self, diagnostic_enabled: bool) {
+        let payload = serde_json::json!({
+            "diagnosticLoggingEnabled": diagnostic_enabled,
+        });
+        if let Err(err) = self
+            .relay_request(
+                reqwest::Method::PUT,
+                "/api/v1/system/logging",
+                Some(&payload),
+            )
+            .await
+        {
+            self.diagnostics.log_warn(
+                "backend",
+                &format!("Unable to sync live orchestrator log level yet: {err}"),
+            );
+        }
+    }
+
     /// Starts the backend (or attaches in dev mode) and spawns the background health monitor loop.
     pub async fn start_and_monitor(self: Arc<Self>, app: AppHandle) {
         if let Err(err) = self.start(&app).await {
+            self.diagnostics
+                .log_error("backend", &format!("Failed to start orchestrator: {err}"));
             let snapshot = {
                 let mut state = self.state.lock().await;
                 state.snapshot.state = BackendLifecycleState::Error;
@@ -210,6 +239,21 @@ impl BackendLifecycleService {
         };
 
         if changed {
+            match snapshot.state {
+                BackendLifecycleState::Healthy => {
+                    self.diagnostics
+                        .log_info("backend", "Orchestrator backend is healthy.");
+                }
+                BackendLifecycleState::Error | BackendLifecycleState::Unhealthy => {
+                    if let Some(err) = snapshot.error.as_deref() {
+                        self.diagnostics.log_error(
+                            "backend",
+                            &format!("Orchestrator health state {:?}: {err}", snapshot.state),
+                        );
+                    }
+                }
+                _ => {}
+            }
             let _ = app.emit(BACKEND_STATUS_CHANGED_EVENT, &snapshot);
         }
 
@@ -265,12 +309,31 @@ impl BackendLifecycleService {
             }
         };
 
-        // Secrets and ports are passed via environment variables, never CLI arguments.
+        let diagnostic_enabled = self.diagnostics.is_diagnostic_enabled();
+        let (root_level, app_level) = if diagnostic_enabled {
+            ("INFO", "DEBUG")
+        } else {
+            ("WARN", "WARN")
+        };
+
+        // Secrets, ports, and logging configuration are passed via environment variables,
+        // never CLI arguments.
         command
             .env("SERVER_ADDRESS", "127.0.0.1")
             .env("SERVER_PORT", port.to_string())
             .env("ORCHESTRATOR_SESSION_TOKEN", &session_token)
-            .env("ORCHESTRATOR_REQUIRE_SESSION_TOKEN", "true");
+            .env("ORCHESTRATOR_REQUIRE_SESSION_TOKEN", "true")
+            .env("ORCHESTRATOR_BANNER_MODE", "off")
+            .env(
+                "ORCHESTRATOR_LOG_FILE",
+                self.diagnostics.orchestrator_log_file(),
+            )
+            .env("ORCHESTRATOR_LOG_LEVEL_ROOT", root_level)
+            .env("ORCHESTRATOR_LOG_LEVEL_APP", app_level);
+
+        if let Some(workflows_dir) = resolve_workflows_dir(app) {
+            command.env("ORCHESTRATOR_WORKFLOWS_DIR", workflows_dir);
+        }
 
         if let Some(native) = native_endpoint {
             command
@@ -278,11 +341,15 @@ impl BackendLifecycleService {
                 .env("ORCHESTRATOR_NATIVE_TOKEN", &native.token);
         }
 
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true);
+        command.stdin(Stdio::null()).kill_on_drop(true);
+        configure_child_stdio(&mut command, &self.diagnostics);
+
+        self.diagnostics.log_info(
+            "backend",
+            &format!(
+                "Launching orchestrator ({launch_description}) on 127.0.0.1:{port} (root={root_level}, app={app_level})"
+            ),
+        );
 
         let child = command.spawn().map_err(|err| {
             format!("Failed to launch orchestrator backend using {launch_description}: {err}")
@@ -356,6 +423,30 @@ impl BackendLifecycleService {
             };
             tokio::time::sleep(interval).await;
         }
+    }
+}
+
+fn configure_child_stdio(command: &mut Command, diagnostics: &DiagnosticsService) {
+    #[cfg(debug_assertions)]
+    {
+        let _ = diagnostics;
+        // In local development, mirror output to the dev terminal while Logback also writes
+        // rolling files to the platform logs directory.
+        command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        // In packaged release builds, silence stdout (Logback writes directly to orchestrator.log)
+        // and capture raw stderr to orchestrator-stderr.log so fatal crashes are never lost.
+        let _ = std::fs::create_dir_all(diagnostics.logs_dir());
+        let stderr_stdio = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(diagnostics.orchestrator_stderr_file())
+            .map(Stdio::from)
+            .unwrap_or_else(|_| Stdio::null());
+        command.stdout(Stdio::null()).stderr(stderr_stdio);
     }
 }
 

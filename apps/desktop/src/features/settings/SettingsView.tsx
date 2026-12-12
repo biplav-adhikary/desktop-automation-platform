@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { ThemePreference } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
 import { getPlatformInfo } from "@/lib/platform";
+import { DiagnosticsSection } from "./DiagnosticsSection";
 import { ModelProviderSection } from "./ModelProviderSection";
 
 export interface SettingsViewProps {
@@ -37,7 +38,8 @@ export function SettingsView({
           Settings
         </h1>
         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-          Appearance, onboarding tour, and AI model provider credentials.
+          Appearance, onboarding tour, diagnostic logging, and AI model provider
+          credentials.
         </p>
       </header>
 
@@ -103,6 +105,9 @@ export function SettingsView({
           </Button>
         </div>
       </section>
+
+      {/* Diagnostic Logging & Local Log Files */}
+      <DiagnosticsSection />
     </div>
   );
 }
