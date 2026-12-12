@@ -335,8 +335,8 @@ Desktop automation tests should avoid using uncontrolled production applications
 
 | Area | MVP approach |
 | --- | --- |
-| Desktop distribution | Tauri bundle packages the React assets and Rust host; installs/launches the local backend as a managed companion process. |
-| Backend lifecycle | Tauri starts, health-checks, and shuts down/restarts the local Spring Boot process; runtime can continue independently while the UI is closed when policy permits. |
+| Desktop distribution | Tauri bundle packages the React assets and Rust host; launches the GraalVM CE AOT native `orchestrator` binary (with JVM JAR fallback for fast inner-loop dev — [ADR-0006](./decisions/0006-graalvm-aot-native-packaging.md)). |
+| Backend lifecycle | Tauri starts, health-checks, and shuts down/restarts the local orchestrator process (native binary preferred, JVM fallback); runtime can continue independently while the UI is closed when policy permits. |
 | Native service lifecycle | Run in-process with Tauri or as a constrained companion service based on IPC/sandboxing needs; expose only registered operations. |
 | Updates | Signed application updates; version compatibility checks between UI, backend, native layer, contracts, and workflow packages. |
 | Database migration | Transactional SQLite migrations with backup/rollback plan and schema compatibility gate. |
@@ -376,6 +376,7 @@ CONFIRMED: The MVP demonstrates the platform through one deterministic, one AI-p
 | Workflow package execution format | Decided ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | Declarative JSON packages (`workflows/<id>/workflow.json`) with built-in primitives (`TOOL`, `CONDITION`, `APPROVAL`, `VERIFY`, reserved `LLM`); defer untrusted executable plugins. |
 | Model recommendation inputs | Affects user trust and reproducibility. | Define transparent static capability rules first; add telemetry-based ranking only with explicit opt-in. |
 | Undo semantics | Decided ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | Every workflow declares `REVERSIBLE`, `COMPENSATABLE`, or `IRREVERSIBLE`; mutating actions are recorded in SQLite `action_journal` with compensation metadata. |
+| Backend runtime packaging | Decided ([ADR-0006](./decisions/0006-graalvm-aot-native-packaging.md)) | Platform-native GraalVM CE AOT executable (`-Pnative`) for release builds (zero bundled JRE, ~3.5× faster startup, -65% RAM), keeping JVM JAR for fast dev loops. |
 | Repository topology | Decided (MVP) | Monorepo with independently buildable modules; revisit only if third-party SDK adoption warrants splitting. |
 | Data retention/privacy defaults | Affects user trust and disk usage. | Write a threat model and retention policy before visual capture or remote-model workflows ship. |
 

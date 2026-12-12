@@ -19,7 +19,9 @@ The product is workflow-first, not chatbot-first.
 Refer to:
 - `docs/product-vision.md`
 - `docs/high-level-architecture.md`
+- `docs/engineering-highlights.md` (recorded optimization decisions and verified outcomes)
 - `docs/decisions/` (Architecture Decision Records)
+- `docs/learning/` (milestone engineering retrospectives & problem-solving logs)
 - `docs/development-guide.md`
 - `specs/README.md`
 
@@ -176,6 +178,10 @@ If an implementation requires violating an invariant, document the reason and re
 - Use explicit DTOs for API contracts.
 - Handle exceptions consistently.
 - Avoid coupling workflow definitions to Spring-specific classes.
+- **Keep code GraalVM AOT native-image compatible:**
+  - Register every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `OrchestratorRuntimeHints` (`services/orchestrator/src/main/java/com/desktopautomation/orchestrator/aot/OrchestratorRuntimeHints.java`).
+  - Avoid runtime bytecode generation, dynamic classloading, reflection-heavy proxies, or unindexed classpath scanning where static wiring works.
+  - Keep day-to-day development on fast JVM builds (`pnpm dev` / `pnpm build`), and validate GraalVM AOT native compilation (`pnpm build:orchestrator:native` / `pnpm build:native`) before releases or whenever adding dependencies/DTOs.
 
 ## 6. Security Requirements
 
@@ -220,7 +226,7 @@ After implementation:
 2. Run build and lint checks where configured.
 3. Verify integration behaviour where possible.
 4. Review security implications.
-5. Update `docs/high-level-architecture.md`, relevant ADRs under `docs/decisions/`, spec statuses under `specs/`, and affected folder briefs (`README.md`) to reflect architectural or structural changes.
+5. Update `docs/high-level-architecture.md`, relevant ADRs under `docs/decisions/`, `docs/engineering-highlights.md` (for notable optimization/architecture outcomes), milestone learning notes under `docs/learning/`, spec statuses under `specs/`, and affected folder briefs (`README.md`) to reflect architectural or structural changes.
 6. Report modified files.
 7. Report tests executed and their results.
 8. Identify incomplete work and known limitations.
