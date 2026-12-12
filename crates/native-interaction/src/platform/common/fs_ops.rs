@@ -367,7 +367,25 @@ pub fn mkdir_scoped(path: &Path, recursive: bool) -> Result<FsMkdirResult, Capab
     })
 }
 
-/// Removes a directory only if it is empty and never removes any granted root directory.
+/// Disposable OS-generated folder metadata files that may safely be ignored when checking
+/// whether a directory is effectively empty.
+///
+/// Strictly excludes user dotfiles (such as `.env`, `.gitignore`, `.git`), symlinks, and
+/// subdirectories so user data is never removed.
+fn is_disposable_os_metadata_file(file_name: &str) -> bool {
+    matches!(
+        file_name.to_ascii_lowercase().as_str(),
+        ".ds_store"
+            | "thumbs.db"
+            | "ehthumbs.db"
+            | "ehthumbs_vista.db"
+            | "desktop.ini"
+            | ".directory"
+    )
+}
+
+/// Removes a directory only if it is empty (or contains exclusively disposable OS metadata files
+/// such as macOS `.DS_Store` or Windows `Thumbs.db`), and never removes any granted root scope.
 pub fn rmdir_if_empty(
     path: &Path,
     allowed_roots: &[PathBuf],
@@ -389,19 +407,57 @@ pub fn rmdir_if_empty(
         });
     }
 
-    let mut entries = std::fs::read_dir(path).map_err(|err| CapabilityError {
+    let entries = std::fs::read_dir(path).map_err(|err| CapabilityError {
         code: CapabilityErrorCode::InvalidRequest,
         message: format!("Failed to inspect directory '{}': {err}", path.display()),
         retryable: false,
         recovery_hint: None,
     })?;
 
-    if entries.next().is_some() {
-        return Ok(FsRmdirResult {
-            path: path.to_string_lossy().to_string(),
-            removed: false,
-            skipped_non_empty: true,
-        });
+    let mut disposable_metadata_paths = Vec::new();
+    for entry_res in entries {
+        let entry = entry_res.map_err(|err| CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!(
+                "Failed to inspect directory entry in '{}': {err}",
+                path.display()
+            ),
+            retryable: false,
+            recovery_hint: None,
+        })?;
+        let entry_path = entry.path();
+        let meta = std::fs::symlink_metadata(&entry_path).map_err(|err| CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!(
+                "Failed to inspect metadata for '{}': {err}",
+                entry_path.display()
+            ),
+            retryable: false,
+            recovery_hint: None,
+        })?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if meta.is_file() && is_disposable_os_metadata_file(&name) {
+            disposable_metadata_paths.push(entry_path);
+        } else {
+            return Ok(FsRmdirResult {
+                path: path.to_string_lossy().to_string(),
+                removed: false,
+                skipped_non_empty: true,
+            });
+        }
+    }
+
+    // Remove disposable OS metadata files only after verifying zero user files/dirs remain.
+    for metadata_file in disposable_metadata_paths {
+        std::fs::remove_file(&metadata_file).map_err(|err| CapabilityError {
+            code: CapabilityErrorCode::InternalError,
+            message: format!(
+                "Failed to remove disposable OS metadata file '{}': {err}",
+                metadata_file.display()
+            ),
+            retryable: false,
+            recovery_hint: None,
+        })?;
     }
 
     std::fs::remove_dir(path).map_err(|err| CapabilityError {

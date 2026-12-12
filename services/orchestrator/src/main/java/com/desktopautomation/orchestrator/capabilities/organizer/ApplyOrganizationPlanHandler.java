@@ -21,14 +21,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -48,7 +49,6 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
     public static final String CAPABILITY_ID = "runtime.organization.apply_plan@1";
 
     private static final Logger log = LoggerFactory.getLogger(ApplyOrganizationPlanHandler.class);
-    private static final Pattern SAFE_CATEGORY_NAME = Pattern.compile("^[A-Za-z0-9 _&-]{1,64}$");
 
     private static final CapabilityDescriptor DESCRIPTOR =
             new CapabilityDescriptor(
@@ -74,6 +74,15 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
                     false,
                     EffectClass.WRITE,
                     "Move or rename file within approved paths.");
+
+    private static final CapabilityDescriptor RMDIR_IF_EMPTY_DESC =
+            new CapabilityDescriptor(
+                    "native.fs.rmdir_if_empty@1",
+                    ExecutionStrategy.HEADLESS,
+                    false,
+                    EffectClass.WRITE,
+                    "Remove empty directory (ignoring disposable OS metadata) within approved"
+                            + " paths.");
 
     private final ObjectMapper objectMapper;
     private final SqlitePersistenceProperties persistenceProperties;
@@ -107,6 +116,7 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
         Set<String> excludedOps = extractStringSet(overrides.get("excludedOpIds"));
         Map<String, String> categoryOverrides =
                 extractStringMap(overrides.get("categoryOverrides"));
+        Map<String, String> renameOverrides = extractStringMap(overrides.get("renameOverrides"));
         String overriddenLowAction =
                 overrides.get("lowConfidenceAction") instanceof String s && !s.isBlank()
                         ? s
@@ -116,9 +126,13 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
         // are never re-processed on resume.
         Set<String> completedOpIds = extractCompletedOpIds(context.checkpoint());
 
-        // Resolve effective operations & destination directories after applying user overrides
+        // Resolve effective operations & destination directories after applying user overrides.
+        // Track planned destination paths (case-insensitive) to resolve any similar-name conflicts
+        // with clean " {number}" postfixes.
+        Path rootPath = Path.of(plan.rootDirectory()).toAbsolutePath().normalize();
         List<EffectiveMove> effectiveMoves = new ArrayList<>();
         Set<String> neededDirs = new LinkedHashSet<>();
+        Set<String> plannedDestLower = new HashSet<>();
 
         for (PlannedFileOperation op : plan.operations()) {
             if (excludedOps.contains(op.opId()) || completedOpIds.contains(op.opId())) {
@@ -130,19 +144,28 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
                 continue;
             }
 
+            String effectiveName = resolveEffectiveFileName(op, renameOverrides.get(op.opId()));
+
             if (overrideCat != null && !overrideCat.isBlank()) {
-                String safeCat = sanitizeCategoryFolder(overrideCat);
-                Path destFolder = Path.of(plan.rootDirectory(), safeCat);
-                Path destFile = destFolder.resolve(op.fileName());
-                if (!destFile.toString().equals(op.sourcePath())) {
-                    neededDirs.add(destFolder.toString());
+                String safeRelDir =
+                        OrganizationPathSafety.sanitizeRelativeFolderPath(
+                                overrideCat, OrganizationPathSafety.MAX_FOLDER_DEPTH);
+                Path destFolder =
+                        OrganizationPathSafety.resolveFolderInsideRoot(rootPath, safeRelDir);
+                String uniqueDest =
+                        OrganizationPathSafety.resolveSpaceNumberedDestination(
+                                destFolder.resolve(effectiveName), plannedDestLower);
+                if (!uniqueDest.equals(op.sourcePath())) {
+                    plannedDestLower.add(uniqueDest.toLowerCase(Locale.ROOT));
+                    neededDirs.addAll(
+                            OrganizationPathSafety.collectNestedDirsTopDown(rootPath, destFolder));
                     effectiveMoves.add(
                             new EffectiveMove(
                                     op.opId(),
                                     op.sourcePath(),
-                                    destFile.toString(),
-                                    safeCat,
-                                    op.fileName()));
+                                    uniqueDest,
+                                    safeRelDir,
+                                    Path.of(uniqueDest).getFileName().toString()));
                 }
                 continue;
             }
@@ -150,16 +173,21 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             if (op.confidence() == ConfidenceLevel.LOW
                     && "MOVE_TO_NEEDS_REVIEW".equals(overriddenLowAction)
                     && op.action() == OrganizationAction.SKIP) {
-                Path destFolder = Path.of(plan.rootDirectory(), "_Needs Review");
-                Path destFile = destFolder.resolve(op.fileName());
-                neededDirs.add(destFolder.toString());
+                Path destFolder =
+                        OrganizationPathSafety.resolveFolderInsideRoot(rootPath, "_Needs Review");
+                String uniqueDest =
+                        OrganizationPathSafety.resolveSpaceNumberedDestination(
+                                destFolder.resolve(effectiveName), plannedDestLower);
+                plannedDestLower.add(uniqueDest.toLowerCase(Locale.ROOT));
+                neededDirs.addAll(
+                        OrganizationPathSafety.collectNestedDirsTopDown(rootPath, destFolder));
                 effectiveMoves.add(
                         new EffectiveMove(
                                 op.opId(),
                                 op.sourcePath(),
-                                destFile.toString(),
+                                uniqueDest,
                                 "_Needs Review",
-                                op.fileName()));
+                                Path.of(uniqueDest).getFileName().toString()));
                 continue;
             }
 
@@ -167,17 +195,33 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
                 continue;
             }
 
-            Path destPath = Path.of(op.proposedDestinationPath());
-            if (destPath.getParent() != null) {
-                neededDirs.add(destPath.getParent().toString());
+            Path rawDestPath = Path.of(op.proposedDestinationPath()).toAbsolutePath().normalize();
+            Path destParent = rawDestPath.getParent();
+            if (destParent == null || !destParent.startsWith(rootPath)) {
+                throw new CapabilityPolicyValidator.PolicyViolationException(
+                        "Proposed destination escapes approved root directory: "
+                                + op.proposedDestinationPath());
             }
+            Path candidateDest =
+                    renameOverrides.containsKey(op.opId())
+                            ? destParent.resolve(effectiveName)
+                            : rawDestPath;
+            String uniqueDest =
+                    OrganizationPathSafety.resolveSpaceNumberedDestination(
+                            candidateDest, plannedDestLower);
+            if (uniqueDest.equals(op.sourcePath())) {
+                continue;
+            }
+            plannedDestLower.add(uniqueDest.toLowerCase(Locale.ROOT));
+            neededDirs.addAll(
+                    OrganizationPathSafety.collectNestedDirsTopDown(rootPath, destParent));
             effectiveMoves.add(
                     new EffectiveMove(
                             op.opId(),
                             op.sourcePath(),
-                            op.proposedDestinationPath(),
+                            uniqueDest,
                             op.assignedCategory(),
-                            op.fileName()));
+                            Path.of(uniqueDest).getFileName().toString()));
         }
 
         // 1. Create needed target directories first & journal newly created ones as reversible.
@@ -230,6 +274,7 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
         int movedCount = 0;
         List<Map<String, Object>> failedItems = new ArrayList<>();
         List<Map<String, Object>> manifestEntries = new ArrayList<>();
+        Set<Path> movedSourceParents = new LinkedHashSet<>();
         int totalPlanned = effectiveMoves.size();
 
         for (EffectiveMove move : effectiveMoves) {
@@ -269,6 +314,7 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             if (outcome.success()) {
                 movedCount++;
                 completedOpIds.add(move.opId());
+                collectSourceAncestors(rootPath, Path.of(move.sourcePath()), movedSourceParents);
                 Map<String, Object> compensation =
                         Map.of(
                                 "capabilityId",
@@ -337,6 +383,80 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             }
         }
 
+        // 3. Optionally prune now-empty source subfolders bottom-up (strictly inside rootPath)
+        // with reversible mkdir compensations so 1-click Undo restores the original tree intact.
+        boolean removeEmptyFolders = !Boolean.FALSE.equals(arguments.get("removeEmptyFolders"));
+        int emptyDirsRemoved = 0;
+        if (removeEmptyFolders
+                && !context.isPausedOrCancelled()
+                && !movedSourceParents.isEmpty()
+                && context.workflow().requiredCapabilities().contains(RMDIR_IF_EMPTY_DESC.id())) {
+            Set<Path> protectedTargetDirs = new HashSet<>();
+            for (String needed : neededDirs) {
+                protectedTargetDirs.add(Path.of(needed).toAbsolutePath().normalize());
+            }
+            List<Path> pruneCandidates =
+                    movedSourceParents.stream()
+                            .filter(dir -> !protectedTargetDirs.contains(dir))
+                            .sorted(
+                                    Comparator.comparingInt(Path::getNameCount)
+                                            .reversed()
+                                            .thenComparing(Path::toString))
+                            .toList();
+
+            for (Path candidateDir : pruneCandidates) {
+                if (context.isPausedOrCancelled()) {
+                    break;
+                }
+                String dirStr = candidateDir.toString();
+                CapabilityInvokeResponse rmResp =
+                        context.executionEngine()
+                                .executeStep(
+                                        context.executionId(),
+                                        RMDIR_IF_EMPTY_DESC,
+                                        context.workflow().requiredCapabilities(),
+                                        context.constraints(),
+                                        context.scope(),
+                                        Map.of("path", dirStr),
+                                        "Remove empty source directory " + dirStr,
+                                        null);
+                if (rmResp.isSuccess()
+                        && rmResp.result() != null
+                        && Boolean.TRUE.equals(rmResp.result().get("removed"))) {
+                    emptyDirsRemoved++;
+                    context.journalRepository()
+                            .record(
+                                    context.profileId(),
+                                    context.executionId(),
+                                    context.stepId(),
+                                    RMDIR_IF_EMPTY_DESC.id(),
+                                    EffectClass.WRITE,
+                                    ReversibilityClass.REVERSIBLE,
+                                    Map.of("path", dirStr),
+                                    rmResp.evidence(),
+                                    Map.of(
+                                            "capabilityId",
+                                            MKDIR_DESC.id(),
+                                            "arguments",
+                                            Map.of("path", dirStr, "recursive", true)));
+                }
+            }
+
+            if (emptyDirsRemoved > 0) {
+                context.eventRepository()
+                        .append(
+                                context.profileId(),
+                                context.executionId(),
+                                ExecutionState.RUNNING,
+                                "EMPTY_FOLDERS_PRUNED",
+                                "Removed "
+                                        + emptyDirsRemoved
+                                        + " empty subfolder(s) after organizing.",
+                                context.stepId(),
+                                Map.of("emptyDirectoriesRemoved", emptyDirsRemoved));
+            }
+        }
+
         // Persist completedOpIds into checkpoint so pause/resume skips already-moved items.
         context.checkpoint().put("appliedOpIds", new ArrayList<>(completedOpIds));
 
@@ -348,6 +468,7 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
         summary.put("failedCount", failedItems.size());
         summary.put("excludedCount", excludedOps.size());
         summary.put("directoriesCreated", dirsCreated);
+        summary.put("emptyDirectoriesRemoved", emptyDirsRemoved);
         summary.put("failedItems", failedItems);
         if (manifestPath != null) {
             summary.put("rollbackManifestPath", manifestPath);
@@ -363,22 +484,36 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             return new MoveOutcome(true, move.destinationPath(), resp.evidence(), null);
         }
 
-        // If destination appeared on disk after scan, retry once with deterministic "-2" suffix.
+        // If destination appeared on disk after scan, retry with deterministic " {number}" suffix.
         if (resp.error() != null
                 && resp.error().message() != null
                 && resp.error().message().contains("already exists")) {
-            String altDest =
-                    WorkspaceOrganizerPlanHandler.resolveUniqueDestination(
-                            Path.of(move.destinationPath()), Set.of(move.destinationPath()));
-            CapabilityInvokeResponse retry = invokeMove(context, move.sourcePath(), altDest);
-            if (retry.isSuccess()) {
-                return new MoveOutcome(true, altDest, retry.evidence(), null);
+            Set<String> triedLower = new HashSet<>();
+            triedLower.add(move.destinationPath().toLowerCase(Locale.ROOT));
+            for (int attempt = 0; attempt < 5; attempt++) {
+                String altDest =
+                        OrganizationPathSafety.resolveSpaceNumberedDestination(
+                                Path.of(move.destinationPath()), triedLower);
+                triedLower.add(altDest.toLowerCase(Locale.ROOT));
+                CapabilityInvokeResponse retry = invokeMove(context, move.sourcePath(), altDest);
+                if (retry.isSuccess()) {
+                    return new MoveOutcome(true, altDest, retry.evidence(), null);
+                }
+                if (retry.error() == null
+                        || retry.error().message() == null
+                        || !retry.error().message().contains("already exists")) {
+                    return new MoveOutcome(
+                            false,
+                            altDest,
+                            null,
+                            retry.error() == null ? "Move retry failed." : retry.error().message());
+                }
             }
             return new MoveOutcome(
                     false,
-                    altDest,
+                    move.destinationPath(),
                     null,
-                    retry.error() == null ? "Move retry failed." : retry.error().message());
+                    "Destination filename conflict could not be resolved after retries.");
         }
 
         return new MoveOutcome(
@@ -441,16 +576,18 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
         }
     }
 
-    private static String sanitizeCategoryFolder(String rawCategory) {
-        String trimmed = rawCategory.trim();
-        if (trimmed.contains("..")
-                || trimmed.contains("/")
-                || trimmed.contains("\\")
-                || !SAFE_CATEGORY_NAME.matcher(trimmed).matches()) {
-            throw new CapabilityPolicyValidator.PolicyViolationException(
-                    "Invalid override category folder name '" + rawCategory + "'.");
+    private static String resolveEffectiveFileName(PlannedFileOperation op, String renameOverride) {
+        if (renameOverride != null && !renameOverride.isBlank()) {
+            if ("__KEEP_ORIGINAL__".equals(renameOverride)) {
+                return op.fileName();
+            }
+            return OrganizationPathSafety.sanitizeTargetFileName(renameOverride, op.fileName());
         }
-        return trimmed;
+        if (op.targetFileName() != null && !op.targetFileName().isBlank()) {
+            return OrganizationPathSafety.sanitizeTargetFileName(
+                    op.targetFileName(), op.fileName());
+        }
+        return op.fileName();
     }
 
     private static Set<String> extractStringSet(Object raw) {
@@ -475,6 +612,18 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             }
         }
         return map;
+    }
+
+    private static void collectSourceAncestors(
+            Path rootPath, Path sourceFile, Set<Path> collector) {
+        Path normalizedRoot = rootPath.toAbsolutePath().normalize();
+        Path current = sourceFile.toAbsolutePath().normalize().getParent();
+        while (current != null
+                && !current.equals(normalizedRoot)
+                && current.startsWith(normalizedRoot)) {
+            collector.add(current);
+            current = current.getParent();
+        }
     }
 
     private static Set<String> extractCompletedOpIds(Map<String, Object> checkpoint) {
