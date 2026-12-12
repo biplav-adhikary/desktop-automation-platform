@@ -12,7 +12,7 @@ use crate::contract::{
 };
 use crate::scope::resolve_existing_scoped_path;
 
-const MAX_SCAN_DEPTH: usize = 5;
+const MAX_SCAN_DEPTH: usize = 12;
 const MAX_SCAN_ENTRIES: usize = 5_000;
 const DEFAULT_MAX_HASH_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB safety limit
 const TEXT_PEEK_BYTES: usize = 8192;

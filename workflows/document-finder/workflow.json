@@ -48,7 +48,7 @@
         "type": "BOOLEAN",
         "required": false,
         "defaultValue": true,
-        "description": "Search nested subfolders (up to depth 3) inside the selected folder."
+        "description": "Search nested subfolders (up to depth 8) inside the selected folder."
       }
     ]
   },
