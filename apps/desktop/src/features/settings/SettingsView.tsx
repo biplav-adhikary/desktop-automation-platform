@@ -1,15 +1,37 @@
-import { KeyRound, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import type {
+  ModelConfigResponse,
+  ModelConnectionTestResult,
+  ProviderDescriptor,
+  SaveModelConfigPayload,
+  TestModelConnectionPayload,
+} from "@/api/modelClient";
 import { Button } from "@/components/ui/button";
 import type { ThemePreference } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
 import { getPlatformInfo } from "@/lib/platform";
+import { ModelProviderSection } from "./ModelProviderSection";
 
 export interface SettingsViewProps {
   theme: ThemePreference;
   platformHint?: string | null;
+  modelCatalog: ProviderDescriptor[];
+  modelConfig: ModelConfigResponse | null;
+  modelLoading: boolean;
+  modelSaving: boolean;
+  modelDeletingKey: boolean;
+  modelTesting: boolean;
+  modelSaveError: string | null;
+  modelTestResult: ModelConnectionTestResult | null;
+  modelTestError: string | null;
   onChangeTheme: (theme: ThemePreference) => void;
   onReplayOnboarding: () => void;
+  onSaveModelConfig: (
+    payload: SaveModelConfigPayload,
+    onSuccess?: () => void,
+  ) => void;
+  onDeleteModelKey: (providerId: string) => void;
+  onTestModelConnection: (payload: TestModelConnectionPayload) => void;
 }
 
 const THEME_OPTIONS: Array<{
@@ -25,13 +47,22 @@ const THEME_OPTIONS: Array<{
 export function SettingsView({
   theme,
   platformHint,
+  modelCatalog,
+  modelConfig,
+  modelLoading,
+  modelSaving,
+  modelDeletingKey,
+  modelTesting,
+  modelSaveError,
+  modelTestResult,
+  modelTestError,
   onChangeTheme,
   onReplayOnboarding,
+  onSaveModelConfig,
+  onDeleteModelKey,
+  onTestModelConnection,
 }: SettingsViewProps) {
   const platform = getPlatformInfo(platformHint);
-  const credentialStoreTitle = platform.isLinux
-    ? "System Keyring"
-    : platform.credentialStoreName;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6 sm:p-8">
@@ -40,13 +71,29 @@ export function SettingsView({
           Settings
         </h1>
         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-          Appearance, onboarding tour, and upcoming AI model provider
-          configuration.
+          Appearance, onboarding tour, and AI model provider credentials.
         </p>
       </header>
 
+      {/* AI Model Providers & OS Keychain */}
+      <ModelProviderSection
+        catalog={modelCatalog}
+        config={modelConfig}
+        loading={modelLoading}
+        saving={modelSaving}
+        deletingKey={modelDeletingKey}
+        testing={modelTesting}
+        saveError={modelSaveError}
+        testResult={modelTestResult}
+        testError={modelTestError}
+        platformHint={platformHint}
+        onSave={onSaveModelConfig}
+        onDeleteKey={onDeleteModelKey}
+        onTestConnection={onTestModelConnection}
+      />
+
       {/* General & Appearance */}
-      <section className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-inset)]">
+      <section className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -103,23 +150,6 @@ export function SettingsView({
             Replay Welcome Tour
           </Button>
         </div>
-      </section>
-
-      {/* Milestone 5 Model Providers Slot */}
-      <section className="space-y-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/80 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-            <KeyRound className="h-4 w-4 text-[var(--status-violet)]" />
-            AI Model Providers &amp; {credentialStoreTitle}
-          </div>
-          <Badge variant="violet">Coming in Milestone 5</Badge>
-        </div>
-        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-          Configure OpenAI, Google Gemini, or local Ollama models with BYO API
-          keys stored securely in {platform.credentialStoreName} — never
-          plaintext config — with explicit outbound data disclosure before AI
-          workflows run.
-        </p>
       </section>
     </div>
   );

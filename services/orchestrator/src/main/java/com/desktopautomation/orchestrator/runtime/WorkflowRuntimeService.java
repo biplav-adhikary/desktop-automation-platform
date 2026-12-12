@@ -5,6 +5,11 @@ import com.desktopautomation.orchestrator.api.ResourceNotFoundException;
 import com.desktopautomation.orchestrator.engine.CapabilityPolicyValidator;
 import com.desktopautomation.orchestrator.engine.DesktopExecutionEngine;
 import com.desktopautomation.orchestrator.engine.InteractionConstraints;
+import com.desktopautomation.orchestrator.llm.ModelGateway;
+import com.desktopautomation.orchestrator.llm.ModelGatewayException;
+import com.desktopautomation.orchestrator.llm.ModelLocality;
+import com.desktopautomation.orchestrator.llm.ModelRequest;
+import com.desktopautomation.orchestrator.llm.ModelResponse;
 import com.desktopautomation.orchestrator.nativeclient.CapabilityDescriptor;
 import com.desktopautomation.orchestrator.nativeclient.CapabilityError;
 import com.desktopautomation.orchestrator.nativeclient.CapabilityErrorCode;
@@ -59,6 +64,7 @@ public class WorkflowRuntimeService {
     private final NativeCapabilityClient nativeClient;
     private final CapabilityPolicyValidator policyValidator;
     private final LocalCapabilityRegistry localCapabilityRegistry;
+    private final ModelGateway modelGateway;
     private final TemplateResolver templateResolver;
     private final TransactionTemplate transactionTemplate;
 
@@ -77,6 +83,7 @@ public class WorkflowRuntimeService {
             NativeCapabilityClient nativeClient,
             CapabilityPolicyValidator policyValidator,
             LocalCapabilityRegistry localCapabilityRegistry,
+            ModelGateway modelGateway,
             TemplateResolver templateResolver,
             TransactionTemplate transactionTemplate) {
         this.workflowCatalog = workflowCatalog;
@@ -89,6 +96,7 @@ public class WorkflowRuntimeService {
         this.nativeClient = nativeClient;
         this.policyValidator = policyValidator;
         this.localCapabilityRegistry = localCapabilityRegistry;
+        this.modelGateway = modelGateway;
         this.templateResolver = templateResolver;
         this.transactionTemplate = transactionTemplate;
     }
@@ -697,16 +705,12 @@ public class WorkflowRuntimeService {
                                     Map.of("path", step.assertion().path()));
                     stepId = nextStepId;
                 } else if (step.type() == StepType.LLM) {
-                    return failExecution(
-                            current,
-                            "MODEL_NOT_CONFIGURED",
-                            "LLM step '"
-                                    + step.id()
-                                    + "' requires a configured model provider (Milestone 4).",
-                            step.id(),
-                            current.inputs(),
-                            current.scope(),
-                            checkpoint);
+                    StepOutcome outcome = executeLlmStep(current, step, context, checkpoint);
+                    if (outcome.stoppedRecord() != null) {
+                        return outcome.stoppedRecord();
+                    }
+                    stepId = outcome.nextStepId();
+                    current = requireExecution(current.profileId(), current.id());
                 }
 
                 // Re-check cooperative signals immediately after each step commits.
@@ -738,6 +742,10 @@ public class WorkflowRuntimeService {
                     && applyStep.get("result") instanceof Map<?, ?> applyResult) {
                 summary.put("applyResult", applyResult);
             }
+            if (stepsCompleted.get("verify_citations") instanceof Map<?, ?> searchStep
+                    && searchStep.get("result") instanceof Map<?, ?> searchResult) {
+                summary.put("documentSearchResult", searchResult);
+            }
 
             ExecutionRecord finalSnap = current;
             transactionTemplate.executeWithoutResult(status -> {
@@ -765,6 +773,148 @@ public class WorkflowRuntimeService {
         } finally {
             activeSignals.remove(initial.id());
         }
+    }
+
+    private StepOutcome executeLlmStep(
+            ExecutionRecord current,
+            WorkflowStep step,
+            Map<String, Object> context,
+            Map<String, Object> checkpoint) {
+        String systemPrompt =
+                step.systemPrompt() == null || step.systemPrompt().isBlank()
+                        ? ""
+                        : templateResolver.resolveString(step.systemPrompt(), context);
+        String userTemplate =
+                step.userPromptTemplate() != null && !step.userPromptTemplate().isBlank()
+                        ? step.userPromptTemplate()
+                        : step.prompt();
+        String userPrompt = templateResolver.resolveString(userTemplate, context);
+
+        double temperature = step.temperature() == null ? 0.1 : step.temperature();
+        int maxTokens = step.maxOutputTokens() == null ? 2048 : step.maxOutputTokens();
+
+        transactionTemplate.executeWithoutResult(status ->
+                eventRepository.append(
+                        current.profileId(),
+                        current.id(),
+                        ExecutionState.RUNNING,
+                        "LLM_STEP_STARTED",
+                        "Analyzing candidate documents with configured AI model for step '"
+                                + step.id()
+                                + "'.",
+                        step.id(),
+                        Map.of("stepId", step.id())));
+
+        ModelResponse response;
+        try {
+            response =
+                    modelGateway.generateStructured(
+                            current.profileId(),
+                            new ModelRequest(
+                                    systemPrompt,
+                                    userPrompt,
+                                    step.outputSchema(),
+                                    temperature,
+                                    maxTokens,
+                                    45));
+        } catch (ModelGatewayException ex) {
+            return StepOutcome.stopped(
+                    failExecution(
+                            current,
+                            ex.errorCode().name(),
+                            ex.getMessage(),
+                            ex.recoveryHint(),
+                            step.id(),
+                            current.inputs(),
+                            current.scope(),
+                            checkpoint));
+        }
+
+        Map<String, Object> llmStepResult = new LinkedHashMap<>();
+        llmStepResult.put("providerId", response.providerId());
+        llmStepResult.put("modelId", response.modelId());
+        llmStepResult.put("locality", response.locality().name());
+        llmStepResult.put("structured", response.structuredJson());
+        llmStepResult.put("latencyMs", response.latencyMs());
+        if (response.inputTokens() != null) {
+            llmStepResult.put("inputTokens", response.inputTokens());
+        }
+        if (response.outputTokens() != null) {
+            llmStepResult.put("outputTokens", response.outputTokens());
+        }
+
+        getMutableStepsMap(checkpoint)
+                .put(
+                        step.id(),
+                        Map.of(
+                                "status",
+                                "OK",
+                                "providerId",
+                                response.providerId(),
+                                "modelId",
+                                response.modelId(),
+                                "result",
+                                llmStepResult));
+        incrementExecutedStepCount(checkpoint);
+
+        String nextStepId = step.next();
+        Map<String, Object> auditMeta = new LinkedHashMap<>();
+        auditMeta.put("providerId", response.providerId());
+        auditMeta.put("modelId", response.modelId());
+        auditMeta.put("locality", response.locality().name());
+        auditMeta.put("latencyMs", response.latencyMs());
+        if (response.inputTokens() != null) {
+            auditMeta.put("inputTokens", response.inputTokens());
+        }
+        if (response.outputTokens() != null) {
+            auditMeta.put("outputTokens", response.outputTokens());
+        }
+
+        EffectClass effectClass =
+                response.locality() == ModelLocality.CLOUD ? EffectClass.ACT : EffectClass.READ;
+        ReversibilityClass reversibility =
+                response.locality() == ModelLocality.CLOUD
+                        ? ReversibilityClass.IRREVERSIBLE
+                        : ReversibilityClass.REVERSIBLE;
+        transactionTemplate.executeWithoutResult(status -> {
+            journalRepository.record(
+                    current.profileId(),
+                    current.id(),
+                    step.id(),
+                    "model.structured_output@1",
+                    effectClass,
+                    reversibility,
+                    auditMeta,
+                    Map.of("structuredOutputValidated", true),
+                    null);
+            executionRepository.updateStateAndCheckpoint(
+                    current.profileId(),
+                    current.id(),
+                    ExecutionState.RUNNING,
+                    nextStepId,
+                    current.inputs(),
+                    current.scope(),
+                    checkpoint,
+                    null,
+                    null,
+                    null);
+            eventRepository.append(
+                    current.profileId(),
+                    current.id(),
+                    ExecutionState.RUNNING,
+                    "LLM_STEP_COMPLETED",
+                    "AI analysis completed via "
+                            + response.providerId()
+                            + " ("
+                            + response.modelId()
+                            + ") in "
+                            + response.latencyMs()
+                            + " ms.",
+                    step.id(),
+                    auditMeta);
+        });
+
+        return StepOutcome.continueTo(nextStepId);
     }
 
     private StepOutcome executeToolStep(
@@ -1323,9 +1473,25 @@ public class WorkflowRuntimeService {
             Map<String, Object> inputs,
             InvocationScope scope,
             Map<String, Object> checkpoint) {
+        return failExecution(current, code, message, null, stepId, inputs, scope, checkpoint);
+    }
+
+    private ExecutionRecord failExecution(
+            ExecutionRecord current,
+            String code,
+            String message,
+            String recoveryHint,
+            String stepId,
+            Map<String, Object> inputs,
+            InvocationScope scope,
+            Map<String, Object> checkpoint) {
         Instant completedAt = Instant.now();
-        Map<String, Object> error =
-                Map.of("code", code, "message", message == null ? "Execution failed." : message);
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("code", code);
+        error.put("message", message == null ? "Execution failed." : message);
+        if (recoveryHint != null && !recoveryHint.isBlank()) {
+            error.put("recoveryHint", recoveryHint);
+        }
         transactionTemplate.executeWithoutResult(status -> {
             executionRepository.updateStateAndCheckpoint(
                     current.profileId(),

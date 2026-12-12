@@ -140,6 +140,44 @@ export interface ExecutionApprovalRecord {
   decidedAt?: string | null;
 }
 
+export interface DocumentMatch {
+  rank: number;
+  docId: string;
+  path: string;
+  relativePath: string;
+  fileName: string;
+  sizeBytes: number;
+  modifiedEpochMs?: number;
+  mimeType: string;
+  extractionMethod: string;
+  relevanceScore: number;
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  summary: string;
+  reason: string;
+  matchedExcerpts: string[];
+}
+
+export interface DocumentSearchResult {
+  verified: boolean;
+  query: string;
+  rootDirectory: string;
+  totalScanned: number;
+  candidatesEvaluated: number;
+  hallucinationsFiltered?: number;
+  providerId?: string | null;
+  modelId?: string | null;
+  locality?: "CLOUD" | "LOCAL" | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  latencyMs?: number | null;
+  matches: DocumentMatch[];
+  warnings?: Array<{
+    path?: string;
+    code?: string;
+    message?: string;
+  }>;
+}
+
 export interface ExecutionResponse {
   id: string;
   profileId: string;
@@ -317,4 +355,18 @@ export async function getExecutionJournal(
   return invoke<ActionJournalRecord[]>("get_execution_journal", {
     executionId,
   });
+}
+
+export async function revealInFileManager(
+  executionId: string,
+  path: string,
+): Promise<void> {
+  return invoke<void>("reveal_in_file_manager", { executionId, path });
+}
+
+export async function openFileInDefaultApp(
+  executionId: string,
+  path: string,
+): Promise<void> {
+  return invoke<void>("open_file_in_default_app", { executionId, path });
 }

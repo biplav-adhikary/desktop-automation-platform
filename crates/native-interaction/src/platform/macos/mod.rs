@@ -2,6 +2,7 @@ mod ax;
 mod capture;
 mod fs;
 mod input;
+pub mod ocr;
 mod permissions;
 pub mod provenance;
 mod windows;
@@ -10,9 +11,10 @@ use std::path::{Path, PathBuf};
 
 use crate::contract::{
     AppDescriptor, CapabilityError, ElementFingerprint, ElementNode, ElementSelector, FsEntry,
-    FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult, FsRmdirResult,
-    FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest, InputTypeRequest,
-    PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact, WindowDescriptor,
+    FsExtractTextResult, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult,
+    FsRmdirResult, FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest,
+    InputTypeRequest, PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact,
+    WindowDescriptor,
 };
 use crate::platform::{InspectTreeOutcome, PlatformAdapter, ResolvedElementMatch};
 
@@ -189,5 +191,22 @@ impl PlatformAdapter for MacOsPlatformAdapter {
         allowed_roots: &[PathBuf],
     ) -> Result<FsRmdirResult, CapabilityError> {
         fs::rmdir_if_empty(path, allowed_roots)
+    }
+
+    fn fs_extract_text(
+        &self,
+        paths: &[PathBuf],
+        max_chars_per_file: Option<usize>,
+        max_total_chars: Option<usize>,
+        max_file_bytes: Option<u64>,
+        enable_ocr: bool,
+    ) -> FsExtractTextResult {
+        fs::extract_text(
+            paths,
+            max_chars_per_file,
+            max_total_chars,
+            max_file_bytes,
+            enable_ocr,
+        )
     }
 }

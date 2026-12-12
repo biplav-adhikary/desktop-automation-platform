@@ -15,6 +15,13 @@ import { SystemReadinessView } from "@/features/system/SystemReadinessView";
 import { WorkflowConfigView } from "@/features/workflows/WorkflowConfigView";
 import { WorkflowHomeView } from "@/features/workflows/WorkflowHomeView";
 import {
+  useDeleteModelKeyMutation,
+  useModelCatalogQuery,
+  useModelConfigQuery,
+  useSaveModelConfigMutation,
+  useTestModelConnectionMutation,
+} from "@/hooks/queries/useModelQueries";
+import {
   useCheckHealthMutation,
   useEngineStatusQuery,
   useInterruptControlLockMutation,
@@ -108,6 +115,9 @@ export function App() {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.executions.all,
         });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.models.all,
+        });
       }
     };
 
@@ -144,6 +154,12 @@ export function App() {
 
   // Server/IPC queries via TanStack Query
   const engineStatusQuery = useEngineStatusQuery(
+    backendHealthy && !isFixtureMode,
+  );
+  const modelCatalogQuery = useModelCatalogQuery(
+    backendHealthy && !isFixtureMode,
+  );
+  const modelConfigQuery = useModelConfigQuery(
     backendHealthy && !isFixtureMode,
   );
   const workflowsQuery = useWorkflowsQuery(backendHealthy && !isFixtureMode);
@@ -191,6 +207,9 @@ export function App() {
   const resumeMutation = useResumeExecutionMutation();
   const cancelMutation = useCancelExecutionMutation();
   const undoMutation = useUndoExecutionMutation();
+  const saveModelConfigMutation = useSaveModelConfigMutation();
+  const deleteModelKeyMutation = useDeleteModelKeyMutation();
+  const testModelConnectionMutation = useTestModelConnectionMutation();
 
   if (isFixtureMode) {
     return (
@@ -280,6 +299,7 @@ export function App() {
                 : null
             }
             suggestedFolders={suggestedFoldersQuery.data ?? []}
+            activeModel={modelConfigQuery.data?.active ?? null}
             submitting={startExecutionMutation.isPending}
             submitError={
               startExecutionMutation.error instanceof Error
@@ -287,6 +307,7 @@ export function App() {
                 : null
             }
             onBack={() => setActiveView("home")}
+            onOpenSettings={() => setActiveView("settings")}
             onSubmit={(payload) => startExecutionMutation.mutate(payload)}
           />
         )}
@@ -297,6 +318,7 @@ export function App() {
             activeExecution={activeExecution}
             events={eventsQuery.data ?? []}
             journal={journalQuery.data ?? []}
+            platformHint={engineStatusQuery.data?.permissions.platform}
             actionPending={executionActionPending}
             actionError={executionActionError}
             onSelectExecution={(id) => setSelectedExecutionId(id)}
@@ -338,8 +360,41 @@ export function App() {
         {activeView === "settings" && (
           <SettingsView
             theme={theme}
+            platformHint={engineStatusQuery.data?.permissions.platform}
+            modelCatalog={modelCatalogQuery.data ?? []}
+            modelConfig={modelConfigQuery.data ?? null}
+            modelLoading={
+              modelCatalogQuery.isLoading || modelConfigQuery.isLoading
+            }
+            modelSaving={saveModelConfigMutation.isPending}
+            modelDeletingKey={deleteModelKeyMutation.isPending}
+            modelTesting={testModelConnectionMutation.isPending}
+            modelSaveError={
+              saveModelConfigMutation.error instanceof Error
+                ? saveModelConfigMutation.error.message
+                : deleteModelKeyMutation.error instanceof Error
+                  ? deleteModelKeyMutation.error.message
+                  : null
+            }
+            modelTestResult={testModelConnectionMutation.data ?? null}
+            modelTestError={
+              testModelConnectionMutation.error instanceof Error
+                ? testModelConnectionMutation.error.message
+                : null
+            }
             onChangeTheme={setTheme}
             onReplayOnboarding={replayOnboarding}
+            onSaveModelConfig={(payload, onSuccess) =>
+              saveModelConfigMutation.mutate(payload, {
+                onSuccess: () => onSuccess?.(),
+              })
+            }
+            onDeleteModelKey={(providerId) =>
+              deleteModelKeyMutation.mutate(providerId)
+            }
+            onTestModelConnection={(payload) =>
+              testModelConnectionMutation.mutate(payload)
+            }
           />
         )}
       </AppShell>

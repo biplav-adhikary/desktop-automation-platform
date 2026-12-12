@@ -206,6 +206,13 @@ pub fn capability_catalog() -> Vec<CapabilityDescriptor> {
             EffectClass::Write,
             "Safely remove a directory created during execution only if it is now empty.",
         ),
+        descriptor(
+            "native.fs.extract_text@1",
+            ExecutionStrategy::Headless,
+            false,
+            EffectClass::Read,
+            "Extract bounded plain text from documents (text, PDF, Office) and images (local OCR) within approved paths.",
+        ),
     ]
 }
 

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use native_interaction::contract::ControlLockStatus;
 use native_interaction::dispatcher::CapabilityDispatcher;
+use native_interaction::secrets::{default_secret_store, SecretStore};
 use native_interaction::server::NativeServerHandle;
 use tokio::sync::Mutex;
 
@@ -14,6 +15,7 @@ use crate::features::backend::models::NativeServerEndpoint;
 /// Only the Spring Boot orchestrator receives them via its launch environment variables.
 pub struct NativeBridgeService {
     dispatcher: Arc<CapabilityDispatcher>,
+    secret_store: Arc<dyn SecretStore>,
     server_handle: Mutex<Option<NativeServerHandle>>,
 }
 
@@ -27,14 +29,24 @@ impl NativeBridgeService {
     pub fn new() -> Self {
         Self {
             dispatcher: Arc::new(CapabilityDispatcher::new_default()),
+            secret_store: default_secret_store(),
             server_handle: Mutex::new(None),
         }
+    }
+
+    /// Returns the shared OS-native credential store for direct secret writes from Settings.
+    pub fn secret_store(&self) -> Arc<dyn SecretStore> {
+        Arc::clone(&self.secret_store)
     }
 
     /// Starts the local loopback Axum capability server and returns its endpoint/token
     /// for handoff to the Spring Boot orchestrator.
     pub async fn start_server(&self) -> Result<NativeServerEndpoint, String> {
-        let server = NativeServerHandle::start_loopback(Arc::clone(&self.dispatcher)).await?;
+        let server = NativeServerHandle::start_loopback_with_secrets(
+            Arc::clone(&self.dispatcher),
+            Arc::clone(&self.secret_store),
+        )
+        .await?;
         let endpoint = NativeServerEndpoint {
             base_url: server.base_url.clone(),
             token: server.native_token.clone(),

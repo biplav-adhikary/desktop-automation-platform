@@ -162,6 +162,18 @@ public class WorkflowValidator {
                     || !SUPPORTED_VERIFY_OPS.contains(step.assertion().operator())) {
                 errors.add("VERIFY step '" + step.id() + "' has an invalid assertion.");
             }
+        } else if (step.type() == StepType.LLM) {
+            boolean hasUserPrompt =
+                    (step.userPromptTemplate() != null && !step.userPromptTemplate().isBlank())
+                            || (step.prompt() != null && !step.prompt().isBlank());
+            if (!hasUserPrompt) {
+                errors.add(
+                        "LLM step '" + step.id() + "' must declare userPromptTemplate or prompt.");
+            }
+            if (step.temperature() != null
+                    && (step.temperature() < 0.0 || step.temperature() > 2.0)) {
+                errors.add("LLM step '" + step.id() + "' temperature must be between 0.0 and 2.0.");
+            }
         }
     }
 

@@ -12,3 +12,4 @@ Architecture, product, developer workflow, and decision documentation for the De
   - [0002-desktop-execution-engine-and-native-ipc.md](./decisions/0002-desktop-execution-engine-and-native-ipc.md)
   - [0003-workflow-package-format-and-sqlite-persistence.md](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)
   - [0004-desktop-ui-design-system.md](./decisions/0004-desktop-ui-design-system.md)
+  - [0005-llm-abstraction-and-os-credential-storage.md](./decisions/0005-llm-abstraction-and-os-credential-storage.md)

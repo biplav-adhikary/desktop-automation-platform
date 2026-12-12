@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MotionConfig } from "motion/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as backendClient from "@/api/backendClient";
+import * as modelClient from "@/api/modelClient";
 import * as workflowClient from "@/api/workflowClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DynamicWorkflowForm } from "@/features/workflows/DynamicWorkflowForm";
@@ -153,6 +154,11 @@ describe("App", () => {
       "Mozilla/5.0 (Macintosh; Intel Mac OS X)",
     );
     useAppStore.setState({ ...INITIAL_APP_STORE_STATE });
+    vi.spyOn(modelClient, "getModelCatalog").mockResolvedValue([]);
+    vi.spyOn(modelClient, "getModelConfig").mockResolvedValue({
+      active: null,
+      configuredProviders: [],
+    });
   });
 
   it("shows stable, broadened onboarding across all 3 steps and transitions to Home on Skip", async () => {

@@ -11,6 +11,7 @@ import { useState } from "react";
 import type {
   ActionJournalRecord,
   ApprovalDecisionPayload,
+  DocumentSearchResult,
   ExecutionEventRecord,
   ExecutionResponse,
   ExecutionState,
@@ -22,7 +23,24 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { formatExecutionState, formatRelativeTime } from "@/lib/format";
 import { ApprovalCard } from "./ApprovalCard";
+import { DocumentResultsView } from "./DocumentResultsView";
 import { ExecutionTimeline } from "./ExecutionTimeline";
+
+function extractDocumentSearchResult(
+  summary?: Record<string, unknown> | null,
+): DocumentSearchResult | null {
+  if (!summary) return null;
+  const raw = summary.documentSearchResult;
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Partial<DocumentSearchResult>;
+  if (
+    !Array.isArray(candidate.matches) ||
+    typeof candidate.query !== "string"
+  ) {
+    return null;
+  }
+  return candidate as DocumentSearchResult;
+}
 
 type RunFilter = "ALL" | "APPROVAL" | "ACTIVE" | "DONE";
 
@@ -50,6 +68,7 @@ export interface ActivityViewProps {
   activeExecution: ExecutionResponse | null;
   events: ExecutionEventRecord[];
   journal: ActionJournalRecord[];
+  platformHint?: string | null;
   actionPending: boolean;
   actionError: string | null;
   onSelectExecution: (executionId: string) => void;
@@ -70,6 +89,7 @@ export function ActivityView({
   activeExecution,
   events,
   journal,
+  platformHint,
   actionPending,
   actionError,
   onSelectExecution,
@@ -126,6 +146,10 @@ export function ActivityView({
     (entry) =>
       entry.status === "RECORDED" && entry.capabilityId.includes("move"),
   ).length;
+
+  const documentSearchResult = extractDocumentSearchResult(
+    activeExecution?.summary,
+  );
 
   return (
     <div className="flex flex-col lg:h-full lg:flex-row lg:overflow-hidden">
@@ -379,6 +403,15 @@ export function ActivityView({
                   to their original locations.
                 </span>
               </div>
+            )}
+
+            {/* Verified Document Finder Results */}
+            {documentSearchResult && (
+              <DocumentResultsView
+                executionId={activeExecution.id}
+                result={documentSearchResult}
+                platformHint={platformHint}
+              />
             )}
 
             {/* Timeline & Collapsible Journal */}

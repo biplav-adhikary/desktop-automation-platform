@@ -1,4 +1,13 @@
-import { AlertCircle, ArrowLeft, RotateCcw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Cloud,
+  Laptop,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
+import type { ConfiguredProviderSummary } from "@/api/modelClient";
 import type {
   StartExecutionPayload,
   SuggestedFolder,
@@ -18,9 +27,11 @@ export interface WorkflowConfigViewProps {
   loading: boolean;
   error: string | null;
   suggestedFolders: SuggestedFolder[];
+  activeModel: ConfiguredProviderSummary | null;
   submitting: boolean;
   submitError: string | null;
   onBack: () => void;
+  onOpenSettings: () => void;
   onSubmit: (payload: StartExecutionPayload) => void;
 }
 
@@ -29,11 +40,21 @@ export function WorkflowConfigView({
   loading,
   error,
   suggestedFolders,
+  activeModel,
   submitting,
   submitError,
   onBack,
+  onOpenSettings,
   onSubmit,
 }: WorkflowConfigViewProps) {
+  const requiresAiModel =
+    workflow !== null &&
+    (workflow.executionMode === "AI_POWERED" ||
+      workflow.executionMode === "HYBRID");
+  const aiModelReady =
+    activeModel !== null &&
+    (!activeModel.requiresApiKey || activeModel.hasApiKey) &&
+    (activeModel.locality === "LOCAL" || activeModel.privacyAcknowledged);
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-6 sm:p-8">
       <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
@@ -120,6 +141,99 @@ export function WorkflowConfigView({
               {workflow.description}
             </p>
           </header>
+
+          {requiresAiModel && (
+            <div
+              className={
+                !aiModelReady
+                  ? "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-4 text-xs"
+                  : activeModel.locality === "LOCAL"
+                    ? "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] p-4 text-xs"
+                    : "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-violet-border)] bg-[var(--status-violet-soft)] p-4 text-xs"
+              }
+            >
+              {!aiModelReady ? (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" />
+                    <div>
+                      <div className="font-semibold text-[var(--status-warning)]">
+                        AI Model Provider Required
+                      </div>
+                      <p className="mt-0.5 text-[var(--text-secondary)]">
+                        Configure Google Gemini, OpenAI, or local Ollama in
+                        Settings (with Keychain key &amp; cloud disclosure
+                        consent) before running this workflow.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={onOpenSettings}
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    Configure AI Provider
+                  </Button>
+                </>
+              ) : activeModel.locality === "LOCAL" ? (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <Laptop className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-success)]" />
+                    <div>
+                      <div className="font-semibold text-[var(--status-success)]">
+                        100% Local Model · {activeModel.displayName} (
+                        {activeModel.modelId})
+                      </div>
+                      <p className="mt-0.5 text-[var(--text-secondary)]">
+                        No document text or filenames leave this device.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenSettings}
+                  >
+                    Change Model
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-violet)]" />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                        <span>
+                          Active Cloud Model: {activeModel.displayName} (
+                          {activeModel.modelId})
+                        </span>
+                        <Badge variant="success">
+                          <ShieldCheck className="h-3 w-3" />
+                          Disclosure Consented
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-[var(--text-secondary)]">
+                        Relevant filenames and bounded text excerpts from the
+                        folder you choose will be sent to{" "}
+                        {activeModel.displayName} for ranking.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenSettings}
+                  >
+                    Change Model
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
 
           {submitError && (
             <div
