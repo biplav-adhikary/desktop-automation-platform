@@ -17,6 +17,8 @@
     "test": "./scripts/test.sh",
     "format": "./scripts/format.sh",
     "format:check": "./scripts/format.sh --check",
-    "lint": "pnpm --filter @dap/desktop lint"
+    "lint": "pnpm --filter @dap/desktop lint",
+    "db:shell": "./scripts/db.sh shell",
+    "db:inspect": "./scripts/db.sh inspect"
   }
 }

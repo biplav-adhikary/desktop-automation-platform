@@ -8,3 +8,4 @@ Cross-stack helper scripts invoked directly or through root `package.json`.
 - [build.sh](./build.sh) — Builds orchestrator JAR, React bundle, and Tauri Rust host.
 - [test.sh](./test.sh) — Runs Java, Rust, and React/TypeScript test suites plus ESLint.
 - [format.sh](./format.sh) — Applies or checks formatting (`--check`) across Java, Rust, and TypeScript.
+- [db.sh](./db.sh) — Opens an interactive `sqlite3` shell (`shell`) or prints a read-only summary (`inspect`) of local `orchestrator.db`.
