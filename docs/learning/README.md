@@ -11,3 +11,4 @@ This folder is a personal engineering journal for each milestone of the **Deskto
 5. [Milestone 4.5 — Desktop UI Design System & State Architecture](./milestone-4.5-desktop-ui-design-system.md)
 6. [Milestone 5 — AI Document Finder, Model-Independent LLM Gateway & On-Device OCR](./milestone-5-ai-document-finder-and-llm-gateway.md)
 7. [Milestone 5.5 — GraalVM AOT Native Compilation & Packaging Trade-Offs](./milestone-5.5-graalvm-aot-native-packaging.md)
+8. [Milestone 6 — Hybrid AI Folder Organizer, Local Privacy Shield & Conversational Plan Refinement](./milestone-6-hybrid-ai-folder-organizer.md)

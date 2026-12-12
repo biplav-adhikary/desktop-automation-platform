@@ -1,9 +1,12 @@
 import {
   AlertTriangle,
+  ArrowRight,
   ChevronDown,
   ChevronRight,
+  EyeOff,
   Folder,
   Info,
+  ShieldCheck,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type {
@@ -46,6 +49,7 @@ const AVAILABLE_CATEGORIES = [
 
 export interface OrganizationPlanPreviewProps {
   plan: OrganizationPlan;
+  changedOpIds?: string[];
   submitting?: boolean;
   readOnly?: boolean;
   onApprove?: (payload: ApprovalDecisionPayload) => void | Promise<void>;
@@ -53,11 +57,12 @@ export interface OrganizationPlanPreviewProps {
 }
 
 /**
- * Reusable interactive plan preview for deterministic & future hybrid/AI
+ * Reusable interactive plan preview for deterministic and hybrid AI
  * organization workflows. Ephemeral per-file draft selections stay local in useState.
  */
 export function OrganizationPlanPreview({
   plan,
+  changedOpIds = [],
   submitting = false,
   readOnly = false,
   onApprove,
@@ -67,10 +72,48 @@ export function OrganizationPlanPreview({
   const [categoryOverrides, setCategoryOverrides] = useState<
     Record<string, string>
   >({});
+  const [keepOriginalNameIds, setKeepOriginalNameIds] = useState<Set<string>>(
+    new Set(),
+  );
   // Zero-friction default: collapsed unless the user explicitly expands it.
   const [showLowConfidenceReview, setShowLowConfidenceReview] =
     useState<boolean>(false);
+  const [showIgnoredFiles, setShowIgnoredFiles] = useState<boolean>(true);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
+
+  const changedSet = useMemo(() => new Set(changedOpIds), [changedOpIds]);
+
+  const folderOptions = useMemo(() => {
+    const unique = new Set<string>();
+    for (const node of plan.proposedTree) {
+      if (node.category) unique.add(node.category);
+    }
+    for (const cat of AVAILABLE_CATEGORIES) {
+      unique.add(cat);
+    }
+    return Array.from(unique);
+  }, [plan.proposedTree]);
+
+  const ignoredItems = useMemo(
+    () =>
+      plan.skipped.filter((item) => item.reasonCode === "IGNORED_BY_PATTERN"),
+    [plan.skipped],
+  );
+  const otherSkippedItems = useMemo(
+    () =>
+      plan.skipped.filter((item) => item.reasonCode !== "IGNORED_BY_PATTERN"),
+    [plan.skipped],
+  );
+  const redactedForAiCount = plan.summary.redactedForAiCount ?? 0;
+
+  const toggleKeepOriginalName = (opId: string) => {
+    setKeepOriginalNameIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(opId)) next.delete(opId);
+      else next.add(opId);
+      return next;
+    });
+  };
 
   const opsById = useMemo(() => {
     const map = new Map<string, PlannedFileOperation>();
@@ -110,11 +153,16 @@ export function OrganizationPlanPreview({
 
   const handleApprove = () => {
     if (!onApprove) return;
+    const renameOverrides: Record<string, string> = {};
+    for (const opId of keepOriginalNameIds) {
+      renameOverrides[opId] = "__KEEP_ORIGINAL__";
+    }
     void onApprove({
       decision: "APPROVE",
       overrides: {
         excludedOpIds: Array.from(excludedOpIds),
         categoryOverrides,
+        ...(Object.keys(renameOverrides).length > 0 ? { renameOverrides } : {}),
       },
     });
   };
@@ -163,7 +211,9 @@ export function OrganizationPlanPreview({
             Files Analyzed
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {plan.summary.regularFilesAnalyzed ?? plan.operations.length}
+            {plan.summary.regularFilesAnalyzed ??
+              plan.summary.totalFilesAnalyzed ??
+              plan.operations.length}
           </div>
         </div>
 
@@ -173,6 +223,11 @@ export function OrganizationPlanPreview({
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--accent-primary-hover)]">
             {activeMoves}
+            {(plan.summary.renamedCount ?? 0) > 0 && (
+              <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
+                ({plan.summary.renamedCount} renamed)
+              </span>
+            )}
           </div>
         </div>
 
@@ -181,10 +236,19 @@ export function OrganizationPlanPreview({
             Exact Duplicates
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--status-warning)]">
-            {plan.summary.duplicatesDetected ?? 0}
-            {(plan.summary.reclaimableDuplicateBytes ?? 0) > 0 && (
+            {plan.summary.duplicatesDetected ??
+              plan.summary.duplicateCount ??
+              0}
+            {(plan.summary.reclaimableDuplicateBytes ??
+              plan.summary.duplicateBytesReclaimable ??
+              0) > 0 && (
               <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
-                ({formatBytes(plan.summary.reclaimableDuplicateBytes)})
+                (
+                {formatBytes(
+                  plan.summary.reclaimableDuplicateBytes ??
+                    plan.summary.duplicateBytesReclaimable,
+                )}
+                )
               </span>
             )}
           </div>
@@ -192,16 +256,98 @@ export function OrganizationPlanPreview({
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
           <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            Low Confidence
+            {plan.summary.plannerMode === "AI_POWERED"
+              ? "Ignored / Shielded"
+              : "Low Confidence"}
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {lowConfidence.length}
-            <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
-              optional
-            </span>
+            {plan.summary.plannerMode === "AI_POWERED" ? (
+              <>
+                {ignoredItems.length}
+                <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
+                  · {redactedForAiCount} shielded
+                </span>
+              </>
+            ) : (
+              <>
+                {lowConfidence.length}
+                <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
+                  optional
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Privacy Shield Summary Banner */}
+      {(redactedForAiCount > 0 || ignoredItems.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--status-success)]" />
+          <span>
+            <strong className="text-[var(--status-success)]">
+              Privacy Shield Active:
+            </strong>{" "}
+            {redactedForAiCount > 0 && (
+              <>
+                {redactedForAiCount} source-code or sensitive key/ID file(s)
+                were anonymized before AI and mapped back locally.{" "}
+              </>
+            )}
+            {ignoredItems.length > 0 && (
+              <>
+                {ignoredItems.length} ignored file(s) excluded from AI and file
+                moves.
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Ignored Files Review Panel (shown before organizing) */}
+      {ignoredItems.length > 0 && (
+        <Collapsible
+          open={showIgnoredFiles}
+          onOpenChange={setShowIgnoredFiles}
+          className="overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)]"
+        >
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+            >
+              <span className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                <EyeOff className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                <span>
+                  Ignored Files ({ignoredItems.length}) — Excluded from AI &amp;
+                  Moves
+                </span>
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 text-[var(--text-muted)] transition-transform",
+                  showIgnoredFiles && "rotate-180",
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            {ignoredItems.map((item, idx) => (
+              <div
+                key={`${item.path ?? item.fileName ?? "ignored"}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
+              >
+                <span className="truncate font-mono text-[var(--text-primary)]">
+                  {item.relativePath ?? item.fileName ?? item.path}
+                </span>
+                <Badge variant="neutral">
+                  Pattern: {item.matchedPattern ?? "ignore"}
+                </Badge>
+              </div>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
       {/* Zero-Friction Collapsed Low-Confidence Review Drawer */}
       {lowConfidence.length > 0 && (
@@ -267,7 +413,7 @@ export function OrganizationPlanPreview({
                       Use default (
                       {formatOptionLabel(plan.defaultLowConfidenceAction)})
                     </option>
-                    {AVAILABLE_CATEGORIES.map((category) => (
+                    {folderOptions.map((category) => (
                       <option key={category} value={category}>
                         Move to /{category}
                       </option>
@@ -305,15 +451,24 @@ export function OrganizationPlanPreview({
                     type="button"
                     className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-[var(--bg-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)] cursor-pointer"
                   >
-                    <span className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-                      {isOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <div className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                        )}
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary-hover)]" />
+                        <span className="truncate">
+                          /{node.category.split("/").join(" / ")}
+                        </span>
+                      </span>
+                      {node.description && (
+                        <p className="mt-0.5 pl-9 text-[11px] font-normal text-[var(--text-muted)]">
+                          {node.description}
+                        </p>
                       )}
-                      <Folder className="h-3.5 w-3.5 text-[var(--accent-primary-hover)]" />
-                      <span>/{node.category}</span>
-                    </span>
+                    </div>
                     <span className="tabular-nums text-[var(--text-muted)]">
                       {node.fileCount} file(s) · {formatBytes(node.totalBytes)}
                     </span>
@@ -326,6 +481,13 @@ export function OrganizationPlanPreview({
                     if (!op) return null;
                     const excluded = excludedOpIds.has(op.opId);
                     const overriddenCat = categoryOverrides[op.opId];
+                    const hasSuggestedRename =
+                      Boolean(op.targetFileName) &&
+                      op.targetFileName !== op.fileName;
+                    const keepingOriginalName = keepOriginalNameIds.has(
+                      op.opId,
+                    );
+                    const wasUpdatedInRefinement = changedSet.has(op.opId);
 
                     return (
                       <div
@@ -333,6 +495,8 @@ export function OrganizationPlanPreview({
                         className={cn(
                           "flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-opacity",
                           excluded && "opacity-45",
+                          wasUpdatedInRefinement &&
+                            "bg-[var(--status-violet-soft)]/50",
                         )}
                       >
                         <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -355,6 +519,34 @@ export function OrganizationPlanPreview({
                               >
                                 {op.fileName}
                               </span>
+                              {hasSuggestedRename && !keepingOriginalName && (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--status-violet-border)] bg-[var(--status-violet-soft)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--status-violet)]">
+                                  <ArrowRight className="h-3 w-3" />
+                                  {op.targetFileName}
+                                </span>
+                              )}
+                              {hasSuggestedRename && !readOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggleKeepOriginalName(op.opId)
+                                  }
+                                  className="text-[11px] font-medium text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+                                >
+                                  {keepingOriginalName
+                                    ? "Use AI name"
+                                    : "Keep original"}
+                                </button>
+                              )}
+                              {op.redactedForAi && (
+                                <Badge variant="success">
+                                  <ShieldCheck className="h-3 w-3" />
+                                  Shielded
+                                </Badge>
+                              )}
+                              {wasUpdatedInRefinement && (
+                                <Badge variant="violet">Updated</Badge>
+                              )}
                               {op.action === "QUARANTINE_DUPLICATE" && (
                                 <Badge variant="warning">Duplicate</Badge>
                               )}
@@ -373,23 +565,28 @@ export function OrganizationPlanPreview({
 
                             {op.tags.length > 0 && (
                               <div className="mt-1.5 flex flex-wrap gap-1">
-                                {op.tags.slice(0, 4).map((tag) => (
-                                  <Tooltip
-                                    key={`${op.opId}-${tag.tag}-${tag.source}`}
-                                  >
-                                    <TooltipTrigger asChild>
-                                      <span className="inline-flex cursor-help items-center rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                                        {tag.tag}
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                                        {tag.source}:
-                                      </span>{" "}
-                                      {tag.detail}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                ))}
+                                {op.tags.slice(0, 4).map((tag, tagIdx) => {
+                                  const label = tag.tag ?? tag.name ?? "";
+                                  if (!label) return null;
+                                  return (
+                                    <Tooltip
+                                      key={`${op.opId}-${label}-${tag.source}-${tagIdx}`}
+                                    >
+                                      <TooltipTrigger asChild>
+                                        <span className="inline-flex cursor-help items-center rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                                          {label}
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                                          {tag.source}:
+                                        </span>{" "}
+                                        {tag.detail ??
+                                          `score ${tag.score ?? tag.confidence ?? ""}`}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -414,11 +611,14 @@ export function OrganizationPlanPreview({
                               }
                               className="h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-input)] px-2 text-[11px] text-[var(--text-primary)] shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] disabled:opacity-50"
                             >
-                              {AVAILABLE_CATEGORIES.map((category) => (
+                              {folderOptions.map((category) => (
                                 <option key={category} value={category}>
                                   {category}
                                 </option>
                               ))}
+                              <option value="LEAVE_IN_PLACE">
+                                Leave in place
+                              </option>
                             </select>
                           )}
                         </div>
@@ -432,13 +632,13 @@ export function OrganizationPlanPreview({
         )}
       </div>
 
-      {/* Skipped Items & Content Warnings */}
-      {plan.skipped.length > 0 && (
+      {/* Skipped Items (e.g. active downloads) & Content Warnings */}
+      {otherSkippedItems.length > 0 && (
         <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
           <Info className="h-4 w-4 shrink-0 text-[var(--status-info)]" />
           <span>
-            Skipped {plan.skipped.length} item(s) safely (such as active browser
-            downloads or hidden files).
+            Skipped {otherSkippedItems.length} item(s) safely (such as active
+            browser downloads or hidden files).
           </span>
         </div>
       )}

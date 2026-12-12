@@ -64,6 +64,8 @@ public class WorkflowRuntimeService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowRuntimeService.class);
     private static final int MAX_STEPS_PER_EXECUTION = 100;
+    private static final int MAX_PLAN_REFINEMENT_TURNS = 12;
+    private static final int MAX_REFINEMENT_INSTRUCTION_CHARS = 1_000;
 
     private final WorkflowCatalogService workflowCatalog;
     private final WorkflowValidator workflowValidator;
@@ -78,6 +80,7 @@ public class WorkflowRuntimeService {
     private final ModelGateway modelGateway;
     private final TemplateResolver templateResolver;
     private final TransactionTemplate transactionTemplate;
+    private final Map<String, PlanRefinerPort> planRefiners;
 
     private final ConcurrentHashMap<String, ControlSignal> activeSignals =
             new ConcurrentHashMap<>();
@@ -96,7 +99,8 @@ public class WorkflowRuntimeService {
             LocalCapabilityRegistry localCapabilityRegistry,
             ModelGateway modelGateway,
             TemplateResolver templateResolver,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate,
+            List<PlanRefinerPort> planRefinerPorts) {
         this.workflowCatalog = workflowCatalog;
         this.workflowValidator = workflowValidator;
         this.executionRepository = executionRepository;
@@ -110,6 +114,13 @@ public class WorkflowRuntimeService {
         this.modelGateway = modelGateway;
         this.templateResolver = templateResolver;
         this.transactionTemplate = transactionTemplate;
+        Map<String, PlanRefinerPort> refinerMap = new LinkedHashMap<>();
+        if (planRefinerPorts != null) {
+            for (PlanRefinerPort port : planRefinerPorts) {
+                refinerMap.put(port.workflowId(), port);
+            }
+        }
+        this.planRefiners = Map.copyOf(refinerMap);
     }
 
     @PreDestroy
@@ -519,6 +530,114 @@ public class WorkflowRuntimeService {
                 "No organization plan was found for execution '" + executionId + "'.");
     }
 
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> refineExecutionPlan(
+            String profileId, String executionId, String rawInstruction) {
+        if (rawInstruction == null || rawInstruction.isBlank()) {
+            throw new IllegalArgumentException("Refinement instruction is required.");
+        }
+        String instruction = rawInstruction.trim();
+        if (instruction.length() > MAX_REFINEMENT_INSTRUCTION_CHARS) {
+            throw new IllegalArgumentException(
+                    "Refinement instruction must be at most "
+                            + MAX_REFINEMENT_INSTRUCTION_CHARS
+                            + " characters.");
+        }
+
+        ExecutionRecord record = requireExecution(profileId, executionId);
+        if (record.state() != ExecutionState.AWAITING_APPROVAL) {
+            throw new ConflictException(
+                    "Plan refinement is only available while an execution is AWAITING_APPROVAL"
+                            + " (current: "
+                            + record.state()
+                            + ").");
+        }
+
+        ExecutionApprovalRecord pending =
+                approvalRepository
+                        .findPendingByExecution(profileId, executionId)
+                        .orElseThrow(() ->
+                                new ConflictException(
+                                        "No pending plan approval exists for execution '"
+                                                + executionId
+                                                + "'."));
+
+        Map<String, Object> impact = pending.impact() == null ? Map.of() : pending.impact();
+        if (!Boolean.TRUE.equals(impact.get("refinable"))
+                || !(impact.get("plan") instanceof Map<?, ?>)) {
+            throw new ConflictException(
+                    "Execution '"
+                            + executionId
+                            + "' does not support conversational plan refinement.");
+        }
+
+        PlanRefinerPort refiner = planRefiners.get(record.workflowId());
+        if (refiner == null) {
+            throw new ConflictException(
+                    "No plan refiner is registered for workflow '" + record.workflowId() + "'.");
+        }
+
+        int currentTurns = impact.get("turnCount") instanceof Number n ? n.intValue() : 0;
+        if (currentTurns >= MAX_PLAN_REFINEMENT_TURNS) {
+            throw new ConflictException(
+                    "Maximum conversational refinement turns ("
+                            + MAX_PLAN_REFINEMENT_TURNS
+                            + ") reached for this execution. Approve the current plan or start a"
+                            + " new run.");
+        }
+
+        Map<String, Object> checkpointCopy = copyCheckpoint(record.checkpoint());
+        Map<String, Object> stepsMap = getMutableStepsMap(checkpointCopy);
+
+        PlanRefinerPort.RefinementOutput refined =
+                refiner.refine(
+                        new PlanRefinerPort.RefinementInput(
+                                profileId,
+                                executionId,
+                                pending.id(),
+                                instruction,
+                                record.inputs(),
+                                stepsMap,
+                                impact,
+                                currentTurns + 1,
+                                MAX_PLAN_REFINEMENT_TURNS));
+
+        // Update both the pending approval impact AND checkpoint.steps.build_plan.result so the
+        // deterministic apply_plan step executes the exact agreed folder structure on approval.
+        Map<String, Object> buildPlanStep =
+                stepsMap.get("build_plan") instanceof Map<?, ?> existingStep
+                        ? new LinkedHashMap<>((Map<String, Object>) existingStep)
+                        : new LinkedHashMap<>();
+        buildPlanStep.put("result", refined.updatedPlan());
+        stepsMap.put("build_plan", buildPlanStep);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            approvalRepository.updatePendingImpact(
+                    profileId, pending.id(), refined.updatedApprovalImpact());
+            executionRepository.updateStateAndCheckpoint(
+                    profileId,
+                    executionId,
+                    ExecutionState.AWAITING_APPROVAL,
+                    record.currentStepId(),
+                    record.inputs(),
+                    record.scope(),
+                    checkpointCopy,
+                    record.summary(),
+                    null,
+                    null);
+            eventRepository.append(
+                    profileId,
+                    executionId,
+                    ExecutionState.AWAITING_APPROVAL,
+                    "PLAN_REFINED",
+                    refined.eventMessage(),
+                    pending.stepId(),
+                    refined.eventDetails());
+        });
+
+        return refined.responsePayload();
+    }
+
     private void driveExecutionSafely(ExecutionRecord running, WorkflowPackage workflow) {
         try {
             driveExecution(running, workflow);
@@ -827,7 +946,7 @@ public class WorkflowRuntimeService {
                                     step.outputSchema(),
                                     temperature,
                                     maxTokens,
-                                    45));
+                                    120));
         } catch (ModelGatewayException ex) {
             return StepOutcome.stopped(
                     failExecution(

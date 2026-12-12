@@ -376,6 +376,32 @@ export function DynamicWorkflowForm({
     }
 
     if (field.type === "NATURAL_LANGUAGE") {
+      const showGoalPresets =
+        workflow.id === "ai-folder-organizer" &&
+        field.name === "organizationGoal";
+      const goalPresets = [
+        {
+          label: "By Project & Topic",
+          value:
+            "Group files cleanly by project and topic, separating work, finance, and personal documents.",
+        },
+        {
+          label: "By Year & Category",
+          value:
+            "Organize into clear category folders with year subfolders for receipts, invoices, and taxes.",
+        },
+        {
+          label: "Work vs Personal",
+          value:
+            "Split clearly into Work, Personal, Finance, and Media top-level folders with clean subfolders.",
+        },
+        {
+          label: "Minimal (5–6 folders)",
+          value:
+            "Keep the structure ultra-minimal with at most 5 to 6 clean top-level folders and leave installers untouched.",
+        },
+      ];
+
       return (
         <div key={field.name} className="space-y-1.5">
           <label
@@ -394,6 +420,23 @@ export function DynamicWorkflowForm({
             onChange={(event) => updateField(field.name, event.target.value)}
             className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]"
           />
+          {showGoalPresets && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                Presets:
+              </span>
+              {goalPresets.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => updateField(field.name, preset.value)}
+                  className="rounded-full border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
           {field.description && (
             <p className="text-xs text-[var(--text-muted)]">
               {field.description}

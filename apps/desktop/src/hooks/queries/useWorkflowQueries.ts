@@ -10,6 +10,7 @@ import {
   listExecutions,
   listWorkflows,
   pauseExecution,
+  refineExecutionPlan,
   resumeExecution,
   startExecution,
   undoExecution,
@@ -230,4 +231,29 @@ export function useUndoExecutionMutation() {
   return useExecutionActionMutation((executionId: string) =>
     undoExecution(executionId),
   );
+}
+
+export function useRefineExecutionPlanMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      executionId,
+      instruction,
+    }: {
+      executionId: string;
+      instruction: string;
+    }) => refineExecutionPlan(executionId, instruction),
+    onSuccess: (refined) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.detail(refined.executionId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.all,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.events(refined.executionId),
+      });
+    },
+  });
 }
