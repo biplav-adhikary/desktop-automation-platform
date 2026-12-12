@@ -8,30 +8,69 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OrganizationPlanPreview } from "./OrganizationPlanPreview";
+import { PlanRefinementChat } from "./PlanRefinementChat";
 
 export interface ApprovalCardProps {
   approval: ExecutionApprovalRecord;
   submitting: boolean;
+  refining?: boolean;
+  refineError?: string | null;
+  onRefine?: (instruction: string) => void | Promise<void>;
   onDecide: (payload: ApprovalDecisionPayload) => void | Promise<void>;
 }
 
 export function ApprovalCard({
   approval,
   submitting,
+  refining = false,
+  refineError = null,
+  onRefine,
   onDecide,
 }: ApprovalCardProps) {
   const [note, setNote] = useState("");
 
   if (approval.impact?.plan) {
+    const isRefinable = Boolean(approval.impact.refinable && onRefine);
+    const conversation = Array.isArray(approval.impact.conversation)
+      ? approval.impact.conversation
+      : [];
+    const suggestions = Array.isArray(approval.impact.suggestions)
+      ? approval.impact.suggestions
+      : [];
+    const turnCount =
+      typeof approval.impact.turnCount === "number"
+        ? approval.impact.turnCount
+        : 0;
+    const maxTurns =
+      typeof approval.impact.maxTurns === "number"
+        ? approval.impact.maxTurns
+        : 12;
+
     return (
-      <OrganizationPlanPreview
-        plan={approval.impact.plan}
-        submitting={submitting}
-        onApprove={onDecide}
-        onReject={() =>
-          onDecide({ decision: "REJECT", note: "Cancelled by user" })
-        }
-      />
+      <div className="space-y-4">
+        {isRefinable && (
+          <PlanRefinementChat
+            conversation={conversation}
+            suggestions={suggestions}
+            turnCount={turnCount}
+            maxTurns={maxTurns}
+            redactedCount={approval.impact.plan.summary.redactedForAiCount ?? 0}
+            refining={refining}
+            refineError={refineError}
+            disabled={submitting}
+            onRefine={onRefine!}
+          />
+        )}
+        <OrganizationPlanPreview
+          plan={approval.impact.plan}
+          changedOpIds={approval.impact.lastDiff?.changedOpIds}
+          submitting={submitting || refining}
+          onApprove={onDecide}
+          onReject={() =>
+            onDecide({ decision: "REJECT", note: "Cancelled by user" })
+          }
+        />
+      </div>
     );
   }
 

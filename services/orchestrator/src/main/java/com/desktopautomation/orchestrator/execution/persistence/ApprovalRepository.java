@@ -128,6 +128,21 @@ public class ApprovalRepository {
                 .update();
     }
 
+    public void updatePendingImpact(
+            String profileId, String approvalId, Map<String, Object> updatedImpact) {
+        Map<String, Object> safeImpact = updatedImpact == null ? Map.of() : updatedImpact;
+        jdbc.sql(
+                        """
+                        UPDATE execution_approvals
+                        SET impact_json = :impactJson
+                        WHERE id = :id AND profile_id = :profileId AND status = 'PENDING'
+                        """)
+                .param("impactJson", objectMapper.writeValueAsString(safeImpact))
+                .param("id", approvalId)
+                .param("profileId", profileId)
+                .update();
+    }
+
     private ExecutionApprovalRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
         String decidedRaw = rs.getString("decided_at");
         return new ExecutionApprovalRecord(

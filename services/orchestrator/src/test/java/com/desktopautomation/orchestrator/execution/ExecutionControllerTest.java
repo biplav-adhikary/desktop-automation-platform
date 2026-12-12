@@ -117,7 +117,7 @@ class ExecutionControllerTest {
                                         LocalBoundaryFilter.SESSION_TOKEN_HEADER,
                                         "test-session-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value("folder-audit"));
+                .andExpect(jsonPath("$[?(@.id == 'folder-audit')]").exists());
 
         // Start execution under default profile -> suspends at AWAITING_APPROVAL.
         MvcResult createResult =

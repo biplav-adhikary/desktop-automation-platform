@@ -78,6 +78,17 @@ public class ExecutionController {
         return runtimeService.getExecutionPlan(profileId, id);
     }
 
+    @PostMapping("/{id}/plan/refine")
+    public Map<String, Object> refineExecutionPlan(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String id,
+            @RequestBody RefinePlanRequest request) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        String instruction = request == null ? null : request.instruction();
+        return runtimeService.refineExecutionPlan(profileId, id, instruction);
+    }
+
     @PostMapping("/{id}/pause")
     public ExecutionResponse pauseExecution(
             @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)

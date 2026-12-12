@@ -169,7 +169,10 @@ export interface ActivityViewProps {
   platformHint?: string | null;
   actionPending: boolean;
   actionError: string | null;
+  refiningPlan?: boolean;
+  refinePlanError?: string | null;
   onSelectExecution: (executionId: string) => void;
+  onRefinePlan?: (executionId: string, instruction: string) => void;
   onDecideApproval: (
     executionId: string,
     approvalId: string,
@@ -191,7 +194,10 @@ export function ActivityView({
   platformHint,
   actionPending,
   actionError,
+  refiningPlan = false,
+  refinePlanError = null,
   onSelectExecution,
+  onRefinePlan,
   onDecideApproval,
   onPause,
   onResume,
@@ -758,6 +764,14 @@ export function ActivityView({
                       <ApprovalCard
                         approval={activeExecution.pendingApproval}
                         submitting={actionPending}
+                        refining={refiningPlan}
+                        refineError={refinePlanError}
+                        onRefine={
+                          onRefinePlan
+                            ? (instruction) =>
+                                onRefinePlan(activeExecution.id, instruction)
+                            : undefined
+                        }
                         onDecide={(payload) =>
                           onDecideApproval(
                             activeExecution.id,
