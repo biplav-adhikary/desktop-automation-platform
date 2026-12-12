@@ -1,51 +1,90 @@
-# Developer Guide
+# Developer & Packaging Guide
 
-This guide explains which commands to run for each development workflow across the **React/TypeScript UI**, **Tauri 2 / Rust host**, and **Spring Boot orchestrator**.
+This guide covers every command for local development, testing, database inspection, GraalVM AOT native compilation, and standalone `.app` / `.dmg` packaging across **React + TypeScript**, **Tauri 2 + Rust**, and **Spring Boot 4 + GraalVM**.
 
-## Quick Recommendation: Normal Development
+---
 
-For day-to-day full-stack work, run one command from the repository root:
+## Quick Recommendation: Day-to-Day Development
+
+For normal full-stack iteration, run one command from the repository root:
 
 ```bash
 pnpm dev
 ```
 
-This builds the Spring Boot JAR, starts the Vite dev server (`http://127.0.0.1:1420`), launches the Tauri desktop window, and spawns the Spring Boot orchestrator on a free `127.0.0.1` port with a generated session token. Closing the app stops both Vite and the orchestrator.
+This builds the Spring Boot JVM JAR (`~3s`), starts the Vite dev server (`http://127.0.0.1:1420`), launches the Tauri desktop window, and spawns the Spring Boot orchestrator on an ephemeral `127.0.0.1` loopback port with a per-launch cryptographic session token. Dev mode also enables clean LLM prompt/response console logging (`ORCHESTRATOR_LLM_LOG_PROMPTS=true`).
 
 ---
 
 ## Command Matrix by Task
 
-| What you are working on | Recommended command(s) | What runs |
+| Task | Command | What Runs |
 | --- | --- | --- |
-| Full app — **regular local dev (fast JVM)** | `pnpm dev` | Builds orchestrator JVM JAR (`~3s`) + starts Vite (`:1420`) + Tauri + Spring Boot on JVM (`ORCHESTRATOR_PREFER_JVM=1`) |
-| Full app — **pre-release native AOT test** | `pnpm dev:native` | Compiles GraalVM CE native binary (`~75s`) + starts Vite + Tauri launching the native binary (`ORCHESTRATOR_BIN_PATH`) |
-| React UI & Rust/Tauri changes (backend unchanged) | `pnpm dev:tauri` | Skips Maven rebuild; starts Vite + Tauri using latest built backend (automatically ignores stale dev native binary if JAR is newer) |
-| Backend Java changes (fast iteration) | Terminal 1: `ORCHESTRATOR_SESSION_TOKEN=dev-token ./scripts/orchestrator.sh run`<br>Terminal 2: `ORCHESTRATOR_DEV_URL=http://127.0.0.1:8080 ORCHESTRATOR_SESSION_TOKEN=dev-token pnpm dev:tauri` | Runs Spring Boot directly via `./mvnw spring-boot:run` and attaches Tauri to it |
-| React layout/CSS only (no Tauri or Java) | `pnpm dev:desktop` | Starts Vite (`http://127.0.0.1:1420`) in browser preview mode |
-| Regular full build check (**JVM mode**) | `pnpm build` | Packages orchestrator JVM JAR, type-checks + builds Vite bundle, compiles Rust host |
-| Pre-release full build (**GraalVM native**) | `pnpm build:native` | Compiles GraalVM AOT native binary + builds Vite bundle + compiles Rust host |
-| Run all tests & ESLint | `pnpm test` | Runs Maven tests, `cargo test`, `vitest run`, and `eslint .` |
-| Auto-format everything | `pnpm format` | Runs Spotless (Java), `cargo fmt` (Rust), and Prettier (TS/CSS/HTML) |
-| Check formatting (CI-style) | `pnpm format:check` | Verifies Java, Rust, and frontend formatting without editing files |
+| **Regular local dev (fast JVM)** | `pnpm dev` | Builds orchestrator JAR (`~3s`) + Vite (`:1420`) + Tauri + Spring Boot on JVM (`ORCHESTRATOR_PREFER_JVM=1`) |
+| **Pre-release native AOT dev test** | `pnpm dev:native` | Compiles GraalVM CE native binary (`~75s`) + Vite + Tauri launching the native binary (`ORCHESTRATOR_BIN_PATH`) |
+| **UI or Rust changes only** | `pnpm dev:tauri` | Skips Maven rebuild; launches Vite + Tauri using latest built backend |
+| **Java backend fast iteration** | Terminal 1: `ORCHESTRATOR_SESSION_TOKEN=dev-token ./scripts/orchestrator.sh run`<br>Terminal 2: `ORCHESTRATOR_DEV_URL=http://127.0.0.1:8080 ORCHESTRATOR_SESSION_TOKEN=dev-token pnpm dev:tauri` | Runs Spring Boot via `spring-boot:run` and attaches Tauri to it |
+| **React layout/CSS preview only** | `pnpm dev:desktop` | Starts Vite (`http://127.0.0.1:1420`) in browser preview mode |
+| **Full build check (JVM)** | `pnpm build` | Builds orchestrator JAR + Vite bundle + Rust host |
+| **Full build check (GraalVM AOT)** | `pnpm build:native` | Compiles GraalVM native binary + Vite bundle + Rust host |
+| **Package standalone `.app`** | `pnpm package:app` | Compiles GraalVM native binary + Vite production bundle + bundles `.app` with embedded `orchestrator` & `workflows/` |
+| **Package standalone `.app` + `.dmg`** | `pnpm package:native` | Full release packaging producing both macOS `.app` and `.dmg` installer |
+| **Fast `.app` re-bundle (reuse binary)** | `pnpm package:app:reuse` | Re-bundles `.app` after UI/Rust edits without recompiling GraalVM native binary |
+| **Run all tests & ESLint** | `pnpm test` | Runs Maven tests, `cargo test`, `vitest run`, and `eslint .` |
+| **Auto-format all stacks** | `pnpm format` | Runs Spotless (Java), `cargo fmt` (Rust), and Prettier (TS/CSS/HTML) |
+| **Verify formatting (CI)** | `pnpm format:check` | Checks Java, Rust, and frontend formatting without editing |
+| **Inspect local SQLite DB** | `pnpm db:inspect` / `pnpm db:shell` / `pnpm db:dbeaver` | Summarizes tables, opens `sqlite3` CLI, or launches DBeaver on `orchestrator.db` |
 
 ---
 
-## How Dev Processes & Ports Work
+## Standalone Native Packaging & Release Guide
 
-- **Development (`pnpm dev` / `pnpm dev:tauri`):**
-  1. **Vite dev server** serves the React frontend at `http://127.0.0.1:1420` (started automatically by Tauri via `beforeDevCommand` in `apps/desktop/src-tauri/tauri.conf.json`).
-  2. **Tauri host (Rust)** runs as a native macOS desktop window pointing at `http://127.0.0.1:1420` — it is not an HTTP server.
-  3. **Spring Boot orchestrator** runs as a separate HTTP server on `127.0.0.1:<ephemeral-port>`, launched and health-monitored by Tauri.
-- **Production bundle (`tauri build`):**
-  - No Vite server runs. React assets are compiled into `apps/desktop/dist` and embedded inside the app bundle.
-  - Only the Tauri desktop app and the Spring Boot orchestrator run.
+### How Bundled Native Mode Works
+When packaged via `pnpm package:native` or `pnpm package:app`:
+1. `scripts/package.sh` compiles `services/orchestrator/target/orchestrator` using **GraalVM CE `native-image`** (`./mvnw -Pnative native:compile`).
+2. `pnpm --filter @dap/desktop build` builds the production React assets into `apps/desktop/dist/` (no Vite server runs at runtime).
+3. `tauri build --config src-tauri/tauri.native.conf.json` merges `tauri.native.conf.json` on top of `tauri.conf.json`, embedding:
+   - `Contents/Resources/orchestrator` — the standalone GraalVM native binary (zero end-user JDK needed).
+   - `Contents/Resources/workflows/` — all declarative first-party `workflow.json` packages.
+4. At runtime, Tauri's `BackendLifecycleService` automatically resolves `Contents/Resources/orchestrator` and injects `ORCHESTRATOR_WORKFLOWS_DIR=<resource_dir>/workflows` alongside ephemeral loopback port and token env vars.
+
+### Prerequisites for Native Packaging (macOS)
+1. Install GraalVM CE (Apple Silicon Homebrew):
+   ```bash
+   brew install graalvm
+   ```
+   `scripts/orchestrator.sh` auto-detects GraalVM at `/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home` (or set `GRAALVM_HOME` explicitly).
+2. Verify all unit tests & AOT hints before packaging:
+   ```bash
+   pnpm format:check
+   pnpm test
+   ./services/orchestrator/mvnw -f services/orchestrator/pom.xml spring-boot:process-aot
+   ```
+3. Build the standalone macOS bundle:
+   ```bash
+   # Fast .app bundle (ideal for local testing in /Applications or Finder)
+   pnpm package:app
+
+   # Full distribution bundle (.app + .dmg installer)
+   pnpm package:native
+   ```
+4. Artifacts are written to:
+   - `target/release/bundle/macos/Desktop Automation Platform.app`
+   - `target/release/bundle/dmg/Desktop Automation Platform_0.1.0_aarch64.dmg`
+
+### GraalVM AOT Maintenance Rule
+Every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `services/orchestrator` **must** be registered in:
+- `services/orchestrator/src/main/java/com/desktopautomation/orchestrator/platform/aot/OrchestratorRuntimeHints.java`
+
+Always validate with `./services/orchestrator/mvnw -f services/orchestrator/pom.xml spring-boot:process-aot` before cutting a native bundle.
+
+### macOS Signing & Data Protection Keychain Notes
+- **Unsigned local builds (`pnpm dev` / unsigned `pnpm package:app`):** `MacOsModernKeychainStore` attempts `kSecUseDataProtectionKeychain = true`, catches `errSecMissingEntitlement (-34018)`, and transparently falls back to the modern `SecItem*` login keychain while preserving Touch ID (`LAContext`) gating.
+- **Signed release builds:** Configure `APPLE_SIGNING_IDENTITY`, `APPLE_ID` / notary credentials, and an entitlements plist containing `keychain-access-groups` in Tauri's `bundle.macOS` config so macOS activates full Data Protection Keychain without fallback and skips Gatekeeper warnings.
 
 ---
 
 ## Per-Stack Commands (Independent Execution)
-
-Each layer can be built, tested, and formatted independently:
 
 ### Frontend (`apps/desktop`)
 ```bash
@@ -57,31 +96,21 @@ pnpm --filter @dap/desktop format        # Prettier write
 pnpm --filter @dap/desktop format:check  # Prettier check
 ```
 
-### Native Host (`apps/desktop/src-tauri`)
+### Rust Workspace (`crates/native-interaction` + `apps/desktop/src-tauri`)
 ```bash
-cd apps/desktop/src-tauri
-cargo test                               # Rust unit tests
-cargo clippy --all-targets -- -D warnings
-cargo fmt -- --check
-cargo build
+cargo test --workspace --lib
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
 ```
 
 ### Orchestrator Backend (`services/orchestrator`)
-Using the wrapper script (automatically sets `JAVA_HOME` / `GRAALVM_HOME` if unset):
 ```bash
-./scripts/orchestrator.sh build          # Package JAR (skips tests)
-./scripts/orchestrator.sh build-native   # Compile GraalVM CE AOT native binary (requires GraalVM)
+./scripts/orchestrator.sh build          # Package JVM JAR (skips tests)
+./scripts/orchestrator.sh build-native   # Compile GraalVM CE AOT native binary
 ./scripts/orchestrator.sh test           # Run JUnit + MockMvc tests
 ./scripts/orchestrator.sh run            # Run standalone with ephemeral session token
 ./scripts/orchestrator.sh format         # Apply Spotless formatting
 ./scripts/orchestrator.sh format:check   # Check Spotless formatting
-```
-Or directly inside `services/orchestrator/`:
-```bash
-cd services/orchestrator
-./mvnw test
-./mvnw package -DskipTests
-./mvnw spotless:check
 ```
 
 ---
@@ -90,20 +119,24 @@ cd services/orchestrator
 
 | Variable | Purpose |
 | --- | --- |
-| `ORCHESTRATOR_DEV_URL` | Optional loopback URL (e.g. `http://127.0.0.1:8080`) telling Tauri to attach to an already-running backend instead of spawning a JAR |
-| `ORCHESTRATOR_SESSION_TOKEN` | Shared local session token checked in `X-Session-Token` on `/api/**` |
-| `ORCHESTRATOR_JAR_PATH` | Optional explicit path to the orchestrator `.jar` for Tauri to launch (forces JVM mode) |
-| `ORCHESTRATOR_BIN_PATH` | Optional explicit path to a compiled GraalVM native `orchestrator` binary for Tauri to launch |
-| `ORCHESTRATOR_PREFER_JVM` | Set to `1` to force Tauri to launch `java -jar` even when a native binary exists in `services/orchestrator/target/` |
-| `GRAALVM_HOME` | Optional GraalVM CE JDK home for `build-native` (auto-detected at `/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home` on Apple Silicon) |
-| `SERVER_ADDRESS` / `SERVER_PORT` | Overrides Spring Boot bind address/port (defaults: `127.0.0.1` and `8080` when run standalone) |
-| `JAVA_HOME` | JDK path (auto-detected by `scripts/env.sh` and Rust if Temurin 25 is installed at the standard macOS path) |
+| `ORCHESTRATOR_DEV_URL` | Loopback URL (e.g., `http://127.0.0.1:8080`) telling Tauri to attach to an external backend |
+| `ORCHESTRATOR_SESSION_TOKEN` | Shared local session token validated in `X-Session-Token` on `/api/**` |
+| `ORCHESTRATOR_JAR_PATH` | Explicit path to orchestrator `.jar` (forces JVM mode) |
+| `ORCHESTRATOR_BIN_PATH` | Explicit path to compiled GraalVM `orchestrator` native binary |
+| `ORCHESTRATOR_PREFER_JVM` | Set to `1` to force JVM mode even when a native binary exists in `target/` |
+| `ORCHESTRATOR_WORKFLOWS_DIR` | Explicit override for the `workflows/` package directory |
+| `ORCHESTRATOR_DB_PATH` | Explicit override for the SQLite database path |
+| `ORCHESTRATOR_LLM_LOG_PROMPTS` | Set to `true` in dev mode to log structured LLM request/response summaries |
+| `ORCHESTRATOR_BANNER_MODE` | Spring Boot startup banner mode (defaults to `off`) |
+| `ORCHESTRATOR_LOG_FILE` | Rolling Logback file path (injected by Rust to `~/Library/Logs/DesktopAutomationPlatform/orchestrator.log`) |
+| `ORCHESTRATOR_LOG_LEVEL_ROOT` / `ORCHESTRATOR_LOG_LEVEL_APP` | Startup log levels (`WARN`/`WARN` by default; `INFO`/`DEBUG` when Diagnostic Logging is enabled) |
+| `GRAALVM_HOME` | GraalVM CE JDK home for `build-native` and `package:native` |
+| `SERVER_ADDRESS` / `SERVER_PORT` | Overrides Spring Boot bind address/port (standalone defaults: `127.0.0.1:8080`) |
+| `JAVA_HOME` | JDK path for JVM builds (auto-detected by `scripts/env.sh` and Rust) |
 
 ---
 
 ## Recommended Pre-Commit Check
-
-Before committing changes:
 
 ```bash
 pnpm format:check && pnpm build && pnpm test
