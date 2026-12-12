@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../../../workflows": "workflows",
+      "../../../services/orchestrator/target/orchestrator": "orchestrator"
+    }
+  }
+}

@@ -17,6 +17,7 @@ export function createAppQueryClient(): QueryClient {
 
 export const queryKeys = {
   engineStatus: ["engine", "status"] as const,
+  diagnostics: ["system", "diagnostics"] as const,
   suggestedFolders: ["system", "suggested-folders"] as const,
   models: {
     all: ["models"] as const,

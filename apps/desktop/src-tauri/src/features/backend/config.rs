@@ -170,6 +170,40 @@ fn is_truthy_env(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Resolves the `workflows/` directory containing first-party `workflow.json` packages:
+/// 1. Explicit `ORCHESTRATOR_WORKFLOWS_DIR` environment override
+/// 2. Bundled app resources (`<resource_dir>/workflows` inside `.app/Contents/Resources`)
+/// 3. Repository root `workflows/` during local development
+pub fn resolve_workflows_dir(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("ORCHESTRATOR_WORKFLOWS_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            let path = PathBuf::from(trimmed);
+            if path.is_dir() {
+                return Some(path);
+            }
+        }
+    }
+
+    let resource_dir = app.path().resource_dir().ok();
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dev_workflows_dir = manifest_dir.join("../../../workflows");
+    find_workflows_dir(resource_dir.as_deref(), &dev_workflows_dir)
+}
+
+fn find_workflows_dir(resource_dir: Option<&Path>, dev_workflows_dir: &Path) -> Option<PathBuf> {
+    if let Some(dir) = resource_dir {
+        let bundled = dir.join("workflows");
+        if bundled.is_dir() {
+            return Some(bundled);
+        }
+    }
+    if dev_workflows_dir.is_dir() {
+        return Some(dev_workflows_dir.to_path_buf());
+    }
+    None
+}
+
 /// Locates the Spring Boot executable JAR from explicit env override, Tauri bundle resources,
 /// or the local Maven `target/` directory during development.
 pub fn resolve_orchestrator_jar(app: &AppHandle) -> Result<PathBuf, String> {
@@ -294,6 +328,30 @@ mod tests {
         assert_eq!(
             find_native_binary(Some(&resource_dir), &dev_dir),
             Some(bundled_bin)
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn prefers_bundled_workflows_dir_over_dev_root() {
+        let temp_root =
+            std::env::temp_dir().join(format!("dap-backend-workflows-test-{}", std::process::id()));
+        let resource_dir = temp_root.join("resources");
+        let dev_workflows = temp_root.join("dev-workflows");
+        std::fs::create_dir_all(&resource_dir).expect("create resource_dir");
+        std::fs::create_dir_all(&dev_workflows).expect("create dev_workflows");
+
+        assert_eq!(
+            find_workflows_dir(Some(&resource_dir), &dev_workflows),
+            Some(dev_workflows.clone())
+        );
+
+        let bundled_workflows = resource_dir.join("workflows");
+        std::fs::create_dir_all(&bundled_workflows).expect("create bundled_workflows");
+        assert_eq!(
+            find_workflows_dir(Some(&resource_dir), &dev_workflows),
+            Some(bundled_workflows)
         );
 
         let _ = std::fs::remove_dir_all(&temp_root);

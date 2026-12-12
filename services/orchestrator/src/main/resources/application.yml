@@ -1,9 +1,25 @@
 spring:
   application:
     name: desktop-automation-orchestrator
+  main:
+    banner-mode: ${ORCHESTRATOR_BANNER_MODE:off}
   flyway:
     enabled: true
     locations: classpath:db/migration
+
+logging:
+  file:
+    name: ${ORCHESTRATOR_LOG_FILE:}
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 50MB
+  level:
+    root: ${ORCHESTRATOR_LOG_LEVEL_ROOT:WARN}
+    com.desktopautomation: ${ORCHESTRATOR_LOG_LEVEL_APP:WARN}
+    org.flywaydb: ${ORCHESTRATOR_LOG_LEVEL_ROOT:WARN}
+    dev.langchain4j: ${ORCHESTRATOR_LOG_LEVEL_ROOT:WARN}
 
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}

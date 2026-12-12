@@ -10,6 +10,8 @@ import com.desktopautomation.orchestrator.capabilities.organizer.model.Organizat
 import com.desktopautomation.orchestrator.capabilities.organizer.model.OrganizationPlan;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.PlannedFileOperation;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.ProposedFolderNode;
+import com.desktopautomation.orchestrator.diagnostics.LoggingConfigResponse;
+import com.desktopautomation.orchestrator.diagnostics.UpdateLoggingConfigRequest;
 import com.desktopautomation.orchestrator.engine.api.EngineStatusResponse;
 import com.desktopautomation.orchestrator.engine.domain.ActionVerifier;
 import com.desktopautomation.orchestrator.engine.domain.ExecutionEvent;
@@ -94,6 +96,8 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         ExecutionStrategySelector.OsPermissionSnapshot.class,
         InteractionConstraints.class,
         HealthStatusResponse.class,
+        LoggingConfigResponse.class,
+        UpdateLoggingConfigRequest.class,
         DeleteApiKeyResponse.class,
         ModelApiKeyRecord.class,
         ModelCapability.class,
