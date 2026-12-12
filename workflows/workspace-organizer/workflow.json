@@ -40,7 +40,7 @@
         "type": "BOOLEAN",
         "required": false,
         "defaultValue": false,
-        "description": "Scan nested subfolders (up to depth 3) in addition to top-level files."
+        "description": "Scan nested subfolders (up to depth 8) in addition to top-level files."
       },
       {
         "name": "privateKeywords",

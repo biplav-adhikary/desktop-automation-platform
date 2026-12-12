@@ -89,7 +89,7 @@ async fn fs_scan(
     let args: FsScanRequest = parse_args(&req.arguments)?;
     let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
     let root = resolve_existing_scoped_path(&args.path, &roots)?;
-    let max_depth = args.max_depth.unwrap_or(if args.recursive { 3 } else { 1 });
+    let max_depth = args.max_depth.unwrap_or(if args.recursive { 8 } else { 1 });
     let max_entries = args.max_entries.unwrap_or(2_000);
     let include_hidden = args.include_hidden;
     let result = dispatcher
@@ -377,5 +377,64 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[tokio::test]
+    async fn recursive_scan_discovers_deeply_nested_subfiles() {
+        let base = std::env::temp_dir().join(format!(
+            "dap-nested-scan-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let deep_dir = base
+            .join("Client_Drops")
+            .join("2025_Q4")
+            .join("Attachments");
+        std::fs::create_dir_all(&deep_dir).unwrap();
+        let top_file = base.join("top.txt");
+        let deep_file = deep_dir.join("deep_tax_form.txt");
+        std::fs::write(&top_file, b"top").unwrap();
+        std::fs::write(&deep_file, b"deep").unwrap();
+
+        let dispatcher = CapabilityDispatcher::with_adapter(Arc::new(MockPlatformAdapter::new()));
+
+        // Non-recursive scan sees top file and Client_Drops dir, not deep file.
+        let shallow = dispatcher
+            .invoke(fs_req(
+                "native.fs.scan@1",
+                &base,
+                json!({ "path": base, "recursive": false }),
+            ))
+            .await;
+        assert_eq!(shallow.status, ResponseStatus::Ok);
+        let shallow_entries = shallow.result.unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert!(shallow_entries.iter().any(|e| e["name"] == "top.txt"));
+        assert!(!shallow_entries
+            .iter()
+            .any(|e| e["name"] == "deep_tax_form.txt"));
+
+        // Recursive scan reaches depth-4 nested files by default.
+        let recursive = dispatcher
+            .invoke(fs_req(
+                "native.fs.scan@1",
+                &base,
+                json!({ "path": base, "recursive": true }),
+            ))
+            .await;
+        assert_eq!(recursive.status, ResponseStatus::Ok);
+        let recursive_entries = recursive.result.unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert!(recursive_entries
+            .iter()
+            .any(|e| e["name"] == "deep_tax_form.txt"));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
