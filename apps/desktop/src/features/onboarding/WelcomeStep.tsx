@@ -29,11 +29,11 @@ export function WelcomeStep() {
             Rule-Based
           </Badge>
           <div className="mb-1 text-xs font-medium text-[var(--text-primary)]">
-            Fast &amp; 100% Offline
+            Fast &amp; Predictable
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
             Deterministic local routines for files, exports, and structured
-            tasks with zero cloud calls.
+            tasks with zero model calls.
           </p>
         </div>
 
@@ -42,24 +42,24 @@ export function WelcomeStep() {
             AI-Powered
           </Badge>
           <div className="mb-1 text-xs font-medium text-[var(--text-primary)]">
-            Semantic Understanding
+            Cloud or Local AI
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            Search documents, synthesize research, and interpret complex inputs
-            using your preferred model.
+            Organize folders, search documents, and reason over complex inputs
+            using cloud models or offline Ollama.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
           <Badge variant="accent" className="mb-2">
-            Hybrid
+            Safe &amp; Undoable
           </Badge>
           <div className="mb-1 text-xs font-medium text-[var(--text-primary)]">
-            AI Reasoning, Safe Execution
+            Preview Before Applying
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            Combine AI judgment with predictable local steps and explicit
-            approval before changes apply.
+            Review every proposed plan with privacy shielding and 1-click
+            rollback before anything changes on disk.
           </p>
         </div>
       </div>

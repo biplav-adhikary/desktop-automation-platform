@@ -6,8 +6,16 @@ import type {
 } from "@/api/workflowClient";
 
 /**
+ * Returns true when a workflow uses an AI model.
+ */
+export function isAiExecutionMode(mode: ExecutionMode): boolean {
+  return mode === "AI_POWERED";
+}
+
+/**
  * Maps internal workflow execution modes to user-friendly display labels.
- * Keeps `DETERMINISTIC` intact in JSON/API contracts while presenting "Rule-Based" in UI.
+ * Keeps `DETERMINISTIC` and `AI_POWERED` intact in JSON/API contracts while presenting
+ * "Rule-Based" and "AI-Powered" in the UI.
  */
 export function formatExecutionMode(mode: ExecutionMode): string {
   switch (mode) {
@@ -15,8 +23,6 @@ export function formatExecutionMode(mode: ExecutionMode): string {
       return "Rule-Based";
     case "AI_POWERED":
       return "AI-Powered";
-    case "HYBRID":
-      return "Hybrid";
   }
 }
 
@@ -67,7 +73,32 @@ export function formatExecutionState(state: ExecutionState): string {
   }
 }
 
+export interface WorkflowCategoryMeta {
+  slug: string;
+  label: string;
+  order: number;
+}
+
+const WORKFLOW_CATEGORY_CATALOG: Record<string, WorkflowCategoryMeta> = {
+  cleanup: { slug: "cleanup", label: "Cleanup", order: 1 },
+  documents: { slug: "documents", label: "Documents", order: 2 },
+  insights: { slug: "insights", label: "Insights", order: 3 },
+  finance: { slug: "finance", label: "Finance", order: 4 },
+  routines: { slug: "routines", label: "Routines", order: 5 },
+  work: { slug: "work", label: "Work", order: 6 },
+  research: { slug: "research", label: "Research", order: 7 },
+  health: { slug: "health", label: "Health", order: 8 },
+};
+
+export function getCategoryOrder(category: string): number {
+  const key = category.trim().toLowerCase();
+  return WORKFLOW_CATEGORY_CATALOG[key]?.order ?? 99;
+}
+
 export function formatCategory(category: string): string {
+  const key = category.trim().toLowerCase();
+  const known = WORKFLOW_CATEGORY_CATALOG[key];
+  if (known) return known.label;
   return category
     .split(/[-_]+/)
     .filter(Boolean)
@@ -83,6 +114,12 @@ export function formatOptionLabel(option: string): string {
       return "Move to /_NeedsReview";
     case "SORT_BY_TYPE":
       return "Sort by file type";
+    case "FLAT_1":
+      return "Flat (1 folder level)";
+    case "NESTED_2":
+      return "Balanced Nested (up to 2 levels)";
+    case "NESTED_3":
+      return "Deep Nested (up to 3 levels)";
     default:
       return option
         .split(/[_-]+/)
@@ -169,6 +206,9 @@ const CAPABILITY_FRIENDLY_NAMES: Record<string, string> = {
   "compute.workspace_organizer.select_hash_candidates":
     "Select Duplicate Candidates",
   "compute.workspace_organizer.plan": "Build Organization Plan",
+  "compute.ai_organizer.select_targets": "Apply Ignore Patterns & Select Files",
+  "compute.ai_organizer.prepare": "Privacy Shield & AI Catalog",
+  "compute.ai_organizer.build_plan": "Compile Verified AI Folder Plan",
   "runtime.organization.apply_plan": "Apply Organization Plan",
   "compute.document_finder.select_targets": "Select Searchable Documents",
   "compute.document_finder.prepare": "Pre-Score & Prepare Excerpts",

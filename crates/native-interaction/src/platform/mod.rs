@@ -7,6 +7,8 @@ pub mod macos;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde::Deserialize;
+
 use crate::contract::{
     AppDescriptor, CapabilityError, ElementFingerprint, ElementNode, ElementSelector, FsEntry,
     FsExtractTextResult, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult,
@@ -14,6 +16,14 @@ use crate::contract::{
     InputTypeRequest, PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact,
     WindowDescriptor,
 };
+
+/// Closed allowlist of OS privacy settings panes that may be opened from the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionSettingsKind {
+    Accessibility,
+    ScreenRecording,
+}
 
 /// Result of resolving an element tree or selector query, pairing public nodes with fingerprints.
 #[derive(Debug, Clone)]
@@ -146,5 +156,38 @@ pub fn default_platform_adapter() -> Arc<dyn PlatformAdapter> {
     #[cfg(not(target_os = "macos"))]
     {
         Arc::new(mock::MockPlatformAdapter::new())
+    }
+}
+
+/// Opens the platform-specific System Settings pane for a desktop permission.
+pub fn open_permission_settings(kind: PermissionSettingsKind) -> Result<(), CapabilityError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::permissions::open_permission_settings(kind)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = kind;
+        Err(CapabilityError {
+            code: crate::contract::CapabilityErrorCode::ActionNotSupported,
+            message: "Opening OS permission settings is not implemented for this platform yet."
+                .to_string(),
+            retryable: false,
+            recovery_hint: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PermissionSettingsKind;
+
+    #[test]
+    fn deserializes_closed_permission_settings_allowlist() {
+        let ax: PermissionSettingsKind = serde_json::from_str("\"accessibility\"").unwrap();
+        let sr: PermissionSettingsKind = serde_json::from_str("\"screen_recording\"").unwrap();
+        assert_eq!(ax, PermissionSettingsKind::Accessibility);
+        assert_eq!(sr, PermissionSettingsKind::ScreenRecording);
+        assert!(serde_json::from_str::<PermissionSettingsKind>("\"file:///etc/passwd\"").is_err());
     }
 }

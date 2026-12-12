@@ -6,9 +6,12 @@ import {
   RotateCw,
   ShieldCheck,
 } from "lucide-react";
-import type {
-  BackendStatusSnapshot,
-  EngineStatusDto,
+import { useState } from "react";
+import {
+  openPermissionSettings,
+  type BackendStatusSnapshot,
+  type EngineStatusDto,
+  type PermissionSettingsKind,
 } from "@/api/backendClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,8 +56,23 @@ export function SystemReadinessView({
   const screenGranted = Boolean(
     engineStatus?.permissions.screenRecordingGranted,
   );
-  const axUri = engineStatus?.permissions.accessibilitySettingsUri;
-  const screenUri = engineStatus?.permissions.screenRecordingSettingsUri;
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [openingPane, setOpeningPane] = useState<PermissionSettingsKind | null>(
+    null,
+  );
+
+  const handleOpenSettings = async (permission: PermissionSettingsKind) => {
+    if (!tauriAvailable) return;
+    setSettingsError(null);
+    setOpeningPane(permission);
+    try {
+      await openPermissionSettings(permission);
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpeningPane(null);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6 sm:p-8">
@@ -68,13 +86,13 @@ export function SystemReadinessView({
         </p>
       </header>
 
-      {(backendError || engineError) && (
+      {(backendError || engineError || settingsError) && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_32%,transparent)] bg-[var(--status-danger-soft)] px-4 py-3 text-xs text-[var(--text-primary)]"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-[var(--status-danger)]" />
-          <span>{backendError ?? engineError}</span>
+          <span>{backendError ?? engineError ?? settingsError}</span>
         </div>
       )}
 
@@ -179,17 +197,18 @@ export function SystemReadinessView({
                     <Badge variant={axGranted ? "success" : "warning"}>
                       {axGranted ? "Granted" : "Not Granted"}
                     </Badge>
-                    {!axGranted && axUri && (
-                      <a
-                        href={axUri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={`Open ${platform.systemSettingsName}`}
-                        className="inline-flex items-center gap-1 rounded text-[11px] text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                    {!axGranted && tauriAvailable && (
+                      <button
+                        type="button"
+                        disabled={openingPane === "accessibility"}
+                        onClick={() => void handleOpenSettings("accessibility")}
+                        aria-label="Open Accessibility Settings"
+                        title={`Open ${platform.systemSettingsName} → Accessibility`}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] disabled:opacity-50"
                       >
                         Settings
                         <ExternalLink className="h-3 w-3" />
-                      </a>
+                      </button>
                     )}
                   </dd>
                 </div>
@@ -202,17 +221,20 @@ export function SystemReadinessView({
                     <Badge variant={screenGranted ? "success" : "warning"}>
                       {screenGranted ? "Granted" : "Not Granted"}
                     </Badge>
-                    {!screenGranted && screenUri && (
-                      <a
-                        href={screenUri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={`Open ${platform.systemSettingsName}`}
-                        className="inline-flex items-center gap-1 rounded text-[11px] text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                    {!screenGranted && tauriAvailable && (
+                      <button
+                        type="button"
+                        disabled={openingPane === "screen_recording"}
+                        onClick={() =>
+                          void handleOpenSettings("screen_recording")
+                        }
+                        aria-label="Open Screen Recording Settings"
+                        title={`Open ${platform.systemSettingsName} → Screen Recording`}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] disabled:opacity-50"
                       >
                         Settings
                         <ExternalLink className="h-3 w-3" />
-                      </a>
+                      </button>
                     )}
                   </dd>
                 </div>

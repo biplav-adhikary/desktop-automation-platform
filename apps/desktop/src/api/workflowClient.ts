@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type ExecutionMode = "DETERMINISTIC" | "AI_POWERED" | "HYBRID";
+export type ExecutionMode = "DETERMINISTIC" | "AI_POWERED";
 export type ConnectivityRequirement =
   "OFFLINE_CAPABLE" | "ONLINE_REQUIRED" | "EITHER";
 export type ReversibilityClass =
@@ -64,10 +64,12 @@ export interface WorkflowPackage extends WorkflowSummary {
 }
 
 export interface FileTag {
-  tag: string;
+  tag?: string;
+  name?: string;
   source: string;
-  confidence: number;
-  detail: string;
+  confidence?: number;
+  score?: number;
+  detail?: string;
 }
 
 export interface PlannedFileOperation {
@@ -82,6 +84,8 @@ export interface PlannedFileOperation {
   duplicateOf?: string | null;
   sizeBytes: number;
   reason: string;
+  targetFileName?: string | null;
+  redactedForAi?: boolean;
 }
 
 export interface ProposedFolderNode {
@@ -90,6 +94,36 @@ export interface ProposedFolderNode {
   fileCount: number;
   totalBytes: number;
   opIds: string[];
+  description?: string | null;
+}
+
+export interface PlanDiffSummary {
+  foldersAdded: number;
+  foldersRemoved: number;
+  filesReassigned: number;
+  filesRenamed: number;
+  changedOpIds: string[];
+  summaryText: string;
+}
+
+export interface PlanConversationTurn {
+  turnId: string;
+  role: "user" | "assistant";
+  message: string;
+  timestamp: string;
+  diffSummary?: PlanDiffSummary | null;
+  suggestions?: string[];
+}
+
+export interface PlanRefinementResponse {
+  executionId: string;
+  approvalId: string;
+  plan: OrganizationPlan;
+  conversation: PlanConversationTurn[];
+  suggestions: string[];
+  diff?: PlanDiffSummary | null;
+  turnCount: number;
+  maxTurns: number;
 }
 
 export interface OrganizationPlan {
@@ -98,13 +132,23 @@ export interface OrganizationPlan {
   defaultLowConfidenceAction: string;
   summary: {
     totalScanned?: number;
+    totalFilesAnalyzed?: number;
     regularFilesAnalyzed?: number;
     plannedMoves?: number;
+    filesToMove?: number;
     plannedMkdirs?: number;
+    proposedFolderCount?: number;
     duplicatesDetected?: number;
+    duplicateCount?: number;
     reclaimableDuplicateBytes?: number;
+    duplicateBytesReclaimable?: number;
     lowConfidenceCount?: number;
     skippedActiveDownloads?: number;
+    ignoredCount?: number;
+    redactedForAiCount?: number;
+    renamedCount?: number;
+    allowAiRenaming?: boolean;
+    plannerMode?: string;
     warningsCount?: number;
   };
   directoriesToCreate: string[];
@@ -114,11 +158,14 @@ export interface OrganizationPlan {
   skipped: Array<{
     path?: string;
     fileName?: string;
+    relativePath?: string;
+    matchedPattern?: string;
     reasonCode?: string;
     reasonText?: string;
   }>;
   warnings: Array<{
     path?: string;
+    fileName?: string;
     code?: string;
     message?: string;
   }>;
@@ -133,6 +180,12 @@ export interface ExecutionApprovalRecord {
   prompt: string;
   impact?: {
     plan?: OrganizationPlan;
+    refinable?: boolean;
+    conversation?: PlanConversationTurn[];
+    suggestions?: string[];
+    lastDiff?: PlanDiffSummary;
+    turnCount?: number;
+    maxTurns?: number;
     [key: string]: unknown;
   };
   decisionNote?: string | null;
@@ -252,6 +305,7 @@ export interface ApprovalDecisionPayload {
   overrides?: {
     excludedOpIds?: string[];
     categoryOverrides?: Record<string, string>;
+    renameOverrides?: Record<string, string>;
     lowConfidenceAction?: string;
   };
 }
@@ -299,6 +353,16 @@ export async function getExecution(
   executionId: string,
 ): Promise<ExecutionResponse> {
   return invoke<ExecutionResponse>("get_execution", { executionId });
+}
+
+export async function refineExecutionPlan(
+  executionId: string,
+  instruction: string,
+): Promise<PlanRefinementResponse> {
+  return invoke<PlanRefinementResponse>("refine_execution_plan", {
+    executionId,
+    instruction,
+  });
 }
 
 export async function decideApproval(

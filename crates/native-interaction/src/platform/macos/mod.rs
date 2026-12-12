@@ -1,9 +1,11 @@
 mod ax;
+pub mod biometrics;
 mod capture;
 mod fs;
 mod input;
+pub mod keychain;
 pub mod ocr;
-mod permissions;
+pub mod permissions;
 pub mod provenance;
 mod windows;
 

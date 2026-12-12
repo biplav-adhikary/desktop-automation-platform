@@ -1,13 +1,4 @@
-import {
-  ArrowRight,
-  Cloud,
-  Cpu,
-  Globe,
-  HardDrive,
-  Layers,
-  RotateCcw,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Cpu, RotateCcw, Sparkles } from "lucide-react";
 import { useState } from "react";
 import type { WorkflowSummary } from "@/api/workflowClient";
 import { SpotlightCard } from "@/components/effects/SpotlightCard";
@@ -15,10 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import {
   formatCategory,
-  formatConnectivity,
   formatExecutionMode,
   formatReversibility,
+  isAiExecutionMode,
 } from "@/lib/format";
+import { getCategoryIcon } from "./categoryIcons";
 import { WorkflowThumbnail } from "./thumbnails/thumbnailRegistry";
 
 export interface WorkflowWidgetCardProps {
@@ -32,26 +24,10 @@ export function WorkflowWidgetCard({
 }: WorkflowWidgetCardProps) {
   const [hovered, setHovered] = useState(false);
 
-  const modeVariant =
-    workflow.executionMode === "DETERMINISTIC"
-      ? "success"
-      : workflow.executionMode === "AI_POWERED"
-        ? "violet"
-        : "accent";
-
-  const ModeIcon =
-    workflow.executionMode === "DETERMINISTIC"
-      ? Cpu
-      : workflow.executionMode === "AI_POWERED"
-        ? Sparkles
-        : Layers;
-
-  const ConnectivityIcon =
-    workflow.connectivity === "OFFLINE_CAPABLE"
-      ? HardDrive
-      : workflow.connectivity === "ONLINE_REQUIRED"
-        ? Globe
-        : Cloud;
+  const isAi = isAiExecutionMode(workflow.executionMode);
+  const modeVariant = isAi ? "violet" : "success";
+  const ModeIcon = isAi ? Sparkles : Cpu;
+  const CategoryIcon = getCategoryIcon(workflow.category);
 
   return (
     <SpotlightCard
@@ -88,8 +64,8 @@ export function WorkflowWidgetCard({
             variant="neutral"
             className="absolute right-3 top-3 z-20 shadow-[var(--shadow-control)] backdrop-blur-sm"
           >
-            <ConnectivityIcon className="h-3 w-3" />
-            {formatConnectivity(workflow.connectivity)}
+            <CategoryIcon className="h-3 w-3" />
+            {formatCategory(workflow.category)}
           </Badge>
         </div>
 
@@ -120,7 +96,7 @@ export function WorkflowWidgetCard({
                   <span>·</span>
                 </>
               )}
-              <span>{formatCategory(workflow.category)}</span>
+              <span>{isAi ? "Cloud or Local AI" : "Runs locally"}</span>
             </div>
 
             <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary-hover)]">

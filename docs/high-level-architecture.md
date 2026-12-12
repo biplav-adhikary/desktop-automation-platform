@@ -150,7 +150,7 @@ LangChain4j is Java-specific even though its concepts are portable. Keeping fram
 
 # 7. Workflow Runtime and Extensible Packages
 
-CONFIRMED: Workflows are extensible, reusable platform units supporting deterministic, AI-powered, and hybrid execution.
+CONFIRMED: Workflows are extensible, reusable platform units supporting deterministic (`DETERMINISTIC`) and AI-powered (`AI_POWERED`) execution (where AI-powered workflows may combine LLM reasoning with deterministic local execution steps).
 
 A workflow package contains user-facing metadata, typed input/output schemas, required capabilities and permissions, execution graph or code entry point, policy constraints, completion criteria, test fixtures, and version metadata. Packages specify intent and requirements; implementations bind those requirements to installed capabilities.
 
@@ -158,7 +158,7 @@ A workflow package contains user-facing metadata, typed input/output schemas, re
 | --- | --- |
 | identity and version | Stable workflow ID, semantic version, publisher/trust metadata. |
 | presentation | Name, category, descriptions, icon, input form schema, result summary schema. |
-| execution mode | Deterministic, AI-powered, or hybrid; connectivity requirement. |
+| execution mode | Deterministic (`DETERMINISTIC`) or AI-powered (`AI_POWERED`); connectivity requirement. |
 | capability requirements | Named capability contracts, minimum versions, declared effect classes. |
 | model requirements | Optional capabilities such as structured output, vision, tool use, context size; not a fixed vendor model. |
 | policy declaration | Filesystem scopes, application targets, network domains, destructive/external actions, approval points. |
@@ -168,7 +168,7 @@ A workflow package contains user-facing metadata, typed input/output schemas, re
 
 - Treat execution as a durable state machine: queued, validating, awaiting-permission, running, awaiting-approval, paused, compensating, succeeded, failed, cancelled.
 - Each step receives an execution context with workflow inputs, granted permissions, scoped handles, cancellation token, event emitter, and journal writer.
-- Deterministic nodes execute code or capability calls. AI nodes ask the ModelGateway for constrained structured decisions. Hybrid nodes compose both and keep effects deterministic.
+- Deterministic nodes execute code or capability calls. AI nodes ask the ModelGateway for constrained structured decisions and can compose with deterministic nodes to keep filesystem/system effects predictable and reversible.
 - Store checkpoints before external or material effects so cancellation, retry, and recovery have a known boundary.
 # 8. Capability Registry and Policy
 
