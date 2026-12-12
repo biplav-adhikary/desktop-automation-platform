@@ -213,7 +213,7 @@ export function App() {
 
   if (isFixtureMode) {
     return (
-      <div className="min-h-screen bg-[var(--bg-app)] p-6 text-[var(--text-primary)]">
+      <div className="h-screen overflow-y-auto overscroll-contain bg-[var(--bg-app)] p-6 text-[var(--text-primary)]">
         <div className="mx-auto max-w-2xl">
           <FixtureSandboxView />
         </div>
@@ -300,6 +300,7 @@ export function App() {
             }
             suggestedFolders={suggestedFoldersQuery.data ?? []}
             activeModel={modelConfigQuery.data?.active ?? null}
+            platformHint={engineStatusQuery.data?.permissions.platform}
             submitting={startExecutionMutation.isPending}
             submitError={
               startExecutionMutation.error instanceof Error
@@ -314,6 +315,7 @@ export function App() {
 
         {activeView === "activity" && (
           <ActivityView
+            workflows={workflows}
             executions={executions}
             activeExecution={activeExecution}
             events={eventsQuery.data ?? []}

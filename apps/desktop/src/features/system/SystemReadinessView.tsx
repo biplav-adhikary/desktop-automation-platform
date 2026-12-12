@@ -13,6 +13,7 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getPlatformInfo } from "@/lib/platform";
+import { formatCapabilityName } from "@/lib/format";
 
 export interface SystemReadinessViewProps {
   backendStatus: BackendStatusSnapshot | null;
@@ -291,8 +292,13 @@ export function SystemReadinessView({
                 className="flex items-start justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="truncate font-mono font-medium text-[var(--text-primary)]">
-                    {cap.id}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {formatCapabilityName(cap.id)}
+                    </span>
+                    <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                      {cap.id}
+                    </span>
                   </div>
                   <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                     {cap.description}

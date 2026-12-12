@@ -9,10 +9,10 @@ export function ScrollArea({
 }: ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>) {
   return (
     <ScrollAreaPrimitive.Root
-      className={cn("relative overflow-hidden", className)}
+      className={cn("relative flex flex-col overflow-hidden", className)}
       {...props}
     >
-      <ScrollAreaPrimitive.Viewport className="h-full w-full rounded-[inherit]">
+      <ScrollAreaPrimitive.Viewport className="min-h-0 flex-1 w-full rounded-[inherit] [&>div]:!block [&>div]:w-full">
         {children}
       </ScrollAreaPrimitive.Viewport>
       <ScrollAreaPrimitive.Scrollbar

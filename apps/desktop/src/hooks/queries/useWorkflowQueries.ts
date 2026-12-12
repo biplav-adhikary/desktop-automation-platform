@@ -86,6 +86,9 @@ export function useExecutionDetailQuery(
   return useQuery({
     queryKey: queryKeys.executions.detail(executionId ?? ""),
     queryFn: async () => {
+      const prevDetail = queryClient.getQueryData<ExecutionResponse>(
+        queryKeys.executions.detail(executionId!),
+      );
       const next = await getExecution(executionId!);
       // Keep the recent executions list synchronized whenever detail updates.
       queryClient.setQueryData<ExecutionResponse[]>(
@@ -98,6 +101,20 @@ export function useExecutionDetailQuery(
             : [next, ...prev];
         },
       );
+      // When an execution transitions state (e.g. RUNNING -> SUCCEEDED), fetch the final
+      // timeline events and rollback journal immediately so the Undo banner never misses entries.
+      if (
+        prevDetail &&
+        (prevDetail.state !== next.state ||
+          prevDetail.updatedAt !== next.updatedAt)
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.executions.events(next.id),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.executions.journal(next.id),
+        });
+      }
       return next;
     },
     enabled: enabled && Boolean(executionId),

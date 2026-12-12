@@ -8,7 +8,7 @@ import type { WorkflowThumbnailProps } from "./thumbnailRegistry";
  */
 export function DocumentFinderThumb({ isHovered }: WorkflowThumbnailProps) {
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+    <div className="relative h-full w-full overflow-hidden bg-[var(--bg-canvas)] p-3.5 pt-11">
       {/* Subtle violet/indigo radial glow */}
       <div
         className="pointer-events-none absolute -right-6 -top-6 h-32 w-32 rounded-full blur-2xl transition-opacity duration-500"

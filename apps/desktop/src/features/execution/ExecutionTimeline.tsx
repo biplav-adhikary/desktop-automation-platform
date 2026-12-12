@@ -10,6 +10,7 @@ import { useState } from "react";
 import type {
   ActionJournalRecord,
   ExecutionEventRecord,
+  ExecutionState,
 } from "@/api/workflowClient";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -18,15 +19,31 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/cn";
-import { formatRelativeTime } from "@/lib/format";
+import {
+  formatCapabilityName,
+  formatRelativeTime,
+  formatStepName,
+  parseEventCapability,
+} from "@/lib/format";
 
 export interface ExecutionTimelineProps {
+  executionState?: ExecutionState;
   events: ExecutionEventRecord[];
   journal: ActionJournalRecord[];
 }
 
-export function ExecutionTimeline({ events, journal }: ExecutionTimelineProps) {
+export function ExecutionTimeline({
+  executionState,
+  events,
+  journal,
+}: ExecutionTimelineProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const isExecutionActive =
+    executionState === "RUNNING" ||
+    executionState === "VALIDATING" ||
+    executionState === "QUEUED" ||
+    executionState === "COMPENSATING";
 
   return (
     <div className="space-y-4">
@@ -47,16 +64,25 @@ export function ExecutionTimeline({ events, journal }: ExecutionTimelineProps) {
           </p>
         ) : (
           <ol className="space-y-2.5">
-            {events.map((event) => {
+            {events.map((event, index) => {
+              const isLastEvent = index === events.length - 1;
               const isError =
                 event.state === "FAILED" || event.type.includes("FAILED");
               const isRunning =
-                event.state === "RUNNING" && event.type.includes("STARTED");
+                isLastEvent &&
+                isExecutionActive &&
+                (event.state === "RUNNING" ||
+                  event.state === "VALIDATING" ||
+                  event.state === "COMPENSATING");
               const isDone =
                 event.state === "SUCCEEDED" ||
                 event.type.includes("COMPLETED") ||
                 event.type.includes("APPROVED") ||
-                event.type.includes("VERIFIED");
+                event.type.includes("VERIFIED") ||
+                (!isLastEvent && event.type.includes("STARTED"));
+
+              const { cleanMessage, capabilityId, capabilityLabel } =
+                parseEventCapability(event.message, event.payload);
 
               return (
                 <li
@@ -66,22 +92,37 @@ export function ExecutionTimeline({ events, journal }: ExecutionTimelineProps) {
                   <div className="flex min-w-0 items-start gap-2.5">
                     {isError ? (
                       <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" />
-                    ) : isDone ? (
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
                     ) : isRunning ? (
                       <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--status-info)]" />
+                    ) : isDone ? (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
                     ) : (
                       <Circle className="mt-1 h-2.5 w-2.5 shrink-0 text-[var(--text-muted)]" />
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-1">
                       <div className="text-[var(--text-primary)]">
-                        {event.message}
+                        {cleanMessage}
                       </div>
-                      {event.stepId && (
-                        <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-                          step: {event.stepId}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {capabilityLabel && capabilityId && (
+                          <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px]">
+                            <span className="font-medium text-[var(--text-primary)]">
+                              {capabilityLabel}
+                            </span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                              {capabilityId}
+                            </span>
+                          </span>
+                        )}
+                        {event.stepId && (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {formatStepName(event.stepId)}
+                            <span className="ml-1 font-mono text-[10px] opacity-75">
+                              ({event.stepId})
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <span className="flex shrink-0 items-center gap-1 tabular-nums text-[11px] text-[var(--text-muted)]">
@@ -142,8 +183,13 @@ export function ExecutionTimeline({ events, journal }: ExecutionTimelineProps) {
                           : "—";
                     return (
                       <tr key={entry.id}>
-                        <td className="py-2 pr-3 font-mono text-[11px] text-[var(--text-primary)]">
-                          {entry.capabilityId}
+                        <td className="py-2 pr-3">
+                          <div className="font-medium text-[var(--text-primary)]">
+                            {formatCapabilityName(entry.capabilityId)}
+                          </div>
+                          <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {entry.capabilityId}
+                          </div>
                         </td>
                         <td className="py-2 pr-3">
                           <Badge

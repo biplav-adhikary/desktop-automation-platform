@@ -46,9 +46,10 @@ const AVAILABLE_CATEGORIES = [
 
 export interface OrganizationPlanPreviewProps {
   plan: OrganizationPlan;
-  submitting: boolean;
-  onApprove: (payload: ApprovalDecisionPayload) => void | Promise<void>;
-  onReject: () => void | Promise<void>;
+  submitting?: boolean;
+  readOnly?: boolean;
+  onApprove?: (payload: ApprovalDecisionPayload) => void | Promise<void>;
+  onReject?: () => void | Promise<void>;
 }
 
 /**
@@ -57,7 +58,8 @@ export interface OrganizationPlanPreviewProps {
  */
 export function OrganizationPlanPreview({
   plan,
-  submitting,
+  submitting = false,
+  readOnly = false,
   onApprove,
   onReject,
 }: OrganizationPlanPreviewProps) {
@@ -107,6 +109,7 @@ export function OrganizationPlanPreview({
   };
 
   const handleApprove = () => {
+    if (!onApprove) return;
     void onApprove({
       decision: "APPROVE",
       overrides: {
@@ -146,7 +149,11 @@ export function OrganizationPlanPreview({
             {plan.rootDirectory}
           </p>
         </div>
-        <Badge variant="warning">Preview · No files moved yet</Badge>
+        <Badge variant={readOnly ? "info" : "warning"}>
+          {readOnly
+            ? "Dry Run · No files modified"
+            : "Preview · No files moved yet"}
+        </Badge>
       </div>
 
       {/* 4-Column Metric Strip */}
@@ -247,24 +254,26 @@ export function OrganizationPlanPreview({
                     {op.reason}
                   </div>
                 </div>
-                <select
-                  aria-label={`Category for ${op.fileName}`}
-                  value={categoryOverrides[op.opId] ?? "__DEFAULT__"}
-                  onChange={(event) =>
-                    updateCategory(op.opId, event.target.value)
-                  }
-                  className="h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-input)] px-2.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]"
-                >
-                  <option value="__DEFAULT__">
-                    Use default (
-                    {formatOptionLabel(plan.defaultLowConfidenceAction)})
-                  </option>
-                  {AVAILABLE_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      Move to /{category}
+                {!readOnly && (
+                  <select
+                    aria-label={`Category for ${op.fileName}`}
+                    value={categoryOverrides[op.opId] ?? "__DEFAULT__"}
+                    onChange={(event) =>
+                      updateCategory(op.opId, event.target.value)
+                    }
+                    className="h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-input)] px-2.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]"
+                  >
+                    <option value="__DEFAULT__">
+                      Use default (
+                      {formatOptionLabel(plan.defaultLowConfidenceAction)})
                     </option>
-                  ))}
-                </select>
+                    {AVAILABLE_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        Move to /{category}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             ))}
           </CollapsibleContent>
@@ -327,13 +336,15 @@ export function OrganizationPlanPreview({
                         )}
                       >
                         <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                          <input
-                            type="checkbox"
-                            aria-label={`Include ${op.fileName}`}
-                            checked={!excluded}
-                            onChange={() => toggleExcluded(op.opId)}
-                            className="mt-0.5 h-3.5 w-3.5 rounded accent-[var(--accent-primary)] cursor-pointer"
-                          />
+                          {!readOnly && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Include ${op.fileName}`}
+                              checked={!excluded}
+                              onChange={() => toggleExcluded(op.opId)}
+                              className="mt-0.5 h-3.5 w-3.5 rounded accent-[var(--accent-primary)] cursor-pointer"
+                            />
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span
@@ -388,26 +399,28 @@ export function OrganizationPlanPreview({
                           <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
                             {formatBytes(op.sizeBytes)}
                           </span>
-                          <select
-                            aria-label={`Override category for ${op.fileName}`}
-                            disabled={excluded}
-                            value={overriddenCat ?? op.assignedCategory}
-                            onChange={(event) =>
-                              updateCategory(
-                                op.opId,
-                                event.target.value === op.assignedCategory
-                                  ? "__DEFAULT__"
-                                  : event.target.value,
-                              )
-                            }
-                            className="h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-input)] px-2 text-[11px] text-[var(--text-primary)] shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] disabled:opacity-50"
-                          >
-                            {AVAILABLE_CATEGORIES.map((category) => (
-                              <option key={category} value={category}>
-                                {category}
-                              </option>
-                            ))}
-                          </select>
+                          {!readOnly && (
+                            <select
+                              aria-label={`Override category for ${op.fileName}`}
+                              disabled={excluded}
+                              value={overriddenCat ?? op.assignedCategory}
+                              onChange={(event) =>
+                                updateCategory(
+                                  op.opId,
+                                  event.target.value === op.assignedCategory
+                                    ? "__DEFAULT__"
+                                    : event.target.value,
+                                )
+                              }
+                              className="h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-input)] px-2 text-[11px] text-[var(--text-primary)] shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] disabled:opacity-50"
+                            >
+                              {AVAILABLE_CATEGORIES.map((category) => (
+                                <option key={category} value={category}>
+                                  {category}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </div>
                       </div>
                     );
@@ -446,34 +459,38 @@ export function OrganizationPlanPreview({
         </div>
       )}
 
-      {/* Sticky Approval Action Bar */}
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-[var(--shadow-elevated)] backdrop-blur-md">
-        <div className="text-xs font-medium tabular-nums text-[var(--text-secondary)]">
-          Applying{" "}
-          <strong className="text-[var(--text-primary)]">{activeMoves}</strong>{" "}
-          move(s)
-          {excludedCount > 0 ? ` · ${excludedCount} excluded` : ""} · Rollback
-          journal enabled
+      {/* Sticky Approval Action Bar (omitted in Dry-Run read-only preview) */}
+      {!readOnly && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-[var(--shadow-elevated)] backdrop-blur-md">
+          <div className="text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+            Applying{" "}
+            <strong className="text-[var(--text-primary)]">
+              {activeMoves}
+            </strong>{" "}
+            move(s)
+            {excludedCount > 0 ? ` · ${excludedCount} excluded` : ""} · Rollback
+            journal enabled
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => void onReject?.()}
+            >
+              Cancel Plan
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={submitting}
+              onClick={handleApprove}
+            >
+              {submitting ? "Applying…" : "Apply Changes"}
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => void onReject()}
-          >
-            Cancel Plan
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={submitting}
-            onClick={handleApprove}
-          >
-            {submitting ? "Applying…" : "Apply Changes"}
-          </Button>
-        </div>
-      </div>
+      )}
     </section>
   );
 }
