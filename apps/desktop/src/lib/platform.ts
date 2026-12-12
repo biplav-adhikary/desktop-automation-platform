@@ -12,6 +12,8 @@ export interface PlatformInfo {
   exampleFilePath: string;
   credentialStoreName: string;
   systemSettingsName: string;
+  fileManagerName: string;
+  revealLabel: string;
 }
 
 function matchOsString(value: string | null | undefined): PlatformOs | null {
@@ -90,6 +92,12 @@ export function getPlatformInfo(platformHint?: string | null): PlatformInfo {
     : isWindows
       ? "Windows Settings"
       : "System Settings";
+  const fileManagerName = isMac ? "Finder" : isWindows ? "Explorer" : "Files";
+  const revealLabel = isMac
+    ? "Reveal in Finder"
+    : isWindows
+      ? "Show in Explorer"
+      : "Show in Files";
 
   return {
     os,
@@ -103,5 +111,7 @@ export function getPlatformInfo(platformHint?: string | null): PlatformInfo {
     exampleFilePath,
     credentialStoreName,
     systemSettingsName,
+    fileManagerName,
+    revealLabel,
   };
 }

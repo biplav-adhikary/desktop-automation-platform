@@ -1,0 +1,76 @@
+package com.desktopautomation.orchestrator.llm;
+
+import com.desktopautomation.orchestrator.profile.ProfileResolver;
+import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Client-agnostic REST API for discovering, configuring, and testing AI model providers. */
+@RestController
+@RequestMapping("/api/v1/models")
+public class ModelController {
+
+    private final ModelConfigService configService;
+    private final ModelGateway modelGateway;
+    private final ProfileResolver profileResolver;
+
+    public ModelController(
+            ModelConfigService configService,
+            ModelGateway modelGateway,
+            ProfileResolver profileResolver) {
+        this.configService = configService;
+        this.modelGateway = modelGateway;
+        this.profileResolver = profileResolver;
+    }
+
+    @GetMapping("/catalog")
+    public List<ProviderDescriptor> listCatalog() {
+        return configService.listCatalog();
+    }
+
+    @GetMapping("/config")
+    public ModelConfigResponse getConfig(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.getConfig(profileId);
+    }
+
+    @PutMapping("/config")
+    public ModelConfigResponse saveConfig(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @RequestBody SaveModelConfigRequest request) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.saveConfig(profileId, request);
+    }
+
+    @DeleteMapping("/config/{providerId}")
+    public ModelConfigResponse deleteConfig(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String providerId) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.deleteConfig(profileId, providerId);
+    }
+
+    @PostMapping("/test")
+    public ModelConnectionTestResult testConnection(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @RequestBody TestModelConnectionRequest request) {
+        if (request == null || request.providerId() == null || request.providerId().isBlank()) {
+            throw new IllegalArgumentException("providerId is required.");
+        }
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return modelGateway.testConnection(
+                profileId, request.providerId(), request.modelId(), request.baseUrl());
+    }
+}

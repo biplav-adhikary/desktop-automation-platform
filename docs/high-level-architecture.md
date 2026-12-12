@@ -52,10 +52,10 @@ PROPOSAL: Start as a single local product with three cooperating processes/modul
 | Desktop shell | Confirmed ([ADR-0004](./decisions/0004-desktop-ui-design-system.md)) | Tauri 2 + React/TypeScript with Tailwind CSS v4, shadcn/ui (Radix UI), Lucide React, Motion, selective React Bits accents, `@tanstack/react-query` (server/IPC state), and `zustand` (UI/chrome state). |
 | Native layer | Confirmed | Rust, initially focused on macOS native and accessibility integration. |
 | Orchestration | Confirmed | Local Java Spring Boot backend. |
-| Agent framework | Confirmed | LangChain4j, isolated behind domain contracts so it can be swapped later. |
+| Agent framework | Confirmed ([ADR-0005](./decisions/0005-llm-abstraction-and-os-credential-storage.md)) | LangChain4j `1.24.1` raw provider modules isolated behind a framework-independent `ModelGateway` domain contract. |
 | Data store | Confirmed ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | SQLite (`WAL` mode) accessed via Spring JDBC (`JdbcClient`) + `sqlite-jdbc` + Flyway migrations, with local `profile_id` tenancy and composite/partial indexes. |
 | Desktop engine | Confirmed | Accessibility-first, visual fallback, application APIs when appropriate. |
-| LLMs | Confirmed | Provider/model abstraction; BYO keys; recommendations rather than hard-coded model selection. |
+| LLMs | Confirmed ([ADR-0005](./decisions/0005-llm-abstraction-and-os-credential-storage.md)) | Provider/model abstraction (Google Gemini, OpenAI, Ollama); BYO keys in OS Keychain via Rust `SecretStore`; Settings-time Cloud privacy disclosure & consent. |
 | Repository layout | Confirmed (MVP) | Monorepo (`apps/desktop`, `services/orchestrator`, `crates/native-interaction`, `docs/`, `specs/`, `scripts/`) with independently buildable modules. |
 | Backend ↔ Rust IPC | Confirmed ([ADR-0002](./decisions/0002-desktop-execution-engine-and-native-ipc.md)) | Loopback HTTP/JSON (`127.0.0.1:<ephemeral>`) hosted via Axum inside `apps/desktop/src-tauri` with per-launch `X-Native-Token` via environment variables. |
 | Plugin trust model | Open question | Define in-process versus isolated plugin execution before accepting untrusted packages. |
@@ -355,7 +355,7 @@ CONFIRMED: The MVP demonstrates the platform through one deterministic, one AI-p
 | 3. Workflow/runtime foundation | Package loader, registry, policy gate, execution journal, pause/cancel/approval, durable checkpoints. |
 | 4. Deterministic workflow | Example: Downloads tidy-up using explicit rules and folder/file scopes. Verify planned and actual moves; provide journal and safe retry. |
 | 4.5. Desktop UI foundation | Linear/Raycast/Arc-inspired design system (`shadcn/ui`, Tailwind CSS v4, Lucide, Motion, selective React Bits), first-time onboarding, huge workflow widget thumbnails, `⌘K` command palette, and Activity/Approvals center ([Spec 0004](../specs/features/0004-desktop-ui-foundation.md)). |
-| 5. AI-powered workflow | Example: Find and summarize relevant documents from a selected folder using a natural-language request. Require model selection/disclosure; return citations/paths and confidence. |
+| 5. AI-powered workflow | Implemented ([Spec 0005](../specs/features/0005-ai-document-finder.md)): `Document Finder` with LangChain4j `ModelGateway`, OS Keychain secrets, local PDF/Office/Apple Vision OCR extraction, Settings-time Cloud consent, and deterministic citation verification. |
 | 6. Hybrid workflow | Example: Classify selected documents with AI, present a proposed organization plan, obtain approval, then move files deterministically and verify results. |
 | 7. Hardening and packaging | Crash recovery, permission denial paths, provider failures, end-to-end suite, signed local package, installation/onboarding. |
 

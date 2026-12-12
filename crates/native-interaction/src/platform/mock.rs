@@ -4,12 +4,12 @@ use std::sync::Mutex;
 
 use crate::contract::{
     AppDescriptor, CapabilityError, CapabilityErrorCode, ElementFingerprint, ElementNode,
-    ElementSelector, FsEntry, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult,
-    FsMoveResult, FsRmdirResult, FsScanResult, InputClickRequest, InputHotkeyRequest,
-    InputScrollRequest, InputTypeRequest, PermissionsStatus, ScreenCaptureRequest,
-    ScreenshotArtifact, WindowBounds, WindowDescriptor,
+    ElementSelector, FsEntry, FsExtractTextResult, FsHashedItem, FsInspectedItem, FsMetadata,
+    FsMkdirResult, FsMoveResult, FsRmdirResult, FsScanResult, InputClickRequest,
+    InputHotkeyRequest, InputScrollRequest, InputTypeRequest, PermissionsStatus,
+    ScreenCaptureRequest, ScreenshotArtifact, WindowBounds, WindowDescriptor,
 };
-use crate::platform::common::{fs_ops, selector::node_matches_selector};
+use crate::platform::common::{doc_extract, fs_ops, selector::node_matches_selector};
 use crate::platform::{InspectTreeOutcome, PlatformAdapter, ResolvedElementMatch};
 use crate::scope::validate_element_role_not_sensitive;
 
@@ -609,6 +609,24 @@ impl PlatformAdapter for MockPlatformAdapter {
         allowed_roots: &[PathBuf],
     ) -> Result<FsRmdirResult, CapabilityError> {
         fs_ops::rmdir_if_empty(path, allowed_roots)
+    }
+
+    fn fs_extract_text(
+        &self,
+        paths: &[PathBuf],
+        max_chars_per_file: Option<usize>,
+        max_total_chars: Option<usize>,
+        max_file_bytes: Option<u64>,
+        enable_ocr: bool,
+    ) -> FsExtractTextResult {
+        doc_extract::extract_text_batch(
+            paths,
+            max_chars_per_file,
+            max_total_chars,
+            max_file_bytes,
+            enable_ocr,
+            None,
+        )
     }
 }
 

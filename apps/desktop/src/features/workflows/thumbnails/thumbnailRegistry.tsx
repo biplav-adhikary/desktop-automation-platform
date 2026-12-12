@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { WorkflowSummary } from "@/api/workflowClient";
 import { DefaultWorkflowThumb } from "./DefaultWorkflowThumb";
+import { DocumentFinderThumb } from "./DocumentFinderThumb";
 import { FolderAuditThumb } from "./FolderAuditThumb";
 import { WorkspaceOrganizerThumb } from "./WorkspaceOrganizerThumb";
 
@@ -15,6 +16,7 @@ const CUSTOM_THUMBNAILS: Record<
 > = {
   "workspace-organizer": WorkspaceOrganizerThumb,
   "folder-audit": FolderAuditThumb,
+  "document-finder": DocumentFinderThumb,
 };
 
 export function WorkflowThumbnail({

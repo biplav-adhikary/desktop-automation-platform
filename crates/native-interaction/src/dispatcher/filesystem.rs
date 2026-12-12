@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use crate::contract::{
-    CapabilityInvokeRequest, FsHashRequest, FsInspectRequest, FsMkdirRequest, FsMoveRequest,
-    FsPathRequest, FsScanRequest,
+    CapabilityInvokeRequest, FsExtractTextRequest, FsHashRequest, FsInspectRequest, FsMkdirRequest,
+    FsMoveRequest, FsPathRequest, FsScanRequest,
 };
 use crate::dispatcher::{parse_args, to_json, CapabilityDispatcher, DispatchResult};
 use crate::scope::{
@@ -12,6 +12,7 @@ use crate::scope::{
 
 const MAX_INSPECT_BATCH: usize = 500;
 const MAX_HASH_BATCH: usize = 500;
+const MAX_EXTRACT_BATCH: usize = 200;
 
 /// Handles Headless scoped filesystem capabilities (`native.fs.*`).
 ///
@@ -30,6 +31,7 @@ pub async fn handle(
         "native.fs.hash@1" => fs_hash(dispatcher, req).await,
         "native.fs.mkdir@1" => fs_mkdir(dispatcher, req).await,
         "native.fs.rmdir_if_empty@1" => fs_rmdir_if_empty(dispatcher, req).await,
+        "native.fs.extract_text@1" => fs_extract_text(dispatcher, req).await,
         _ => return None,
     };
     Some(result)
@@ -178,6 +180,41 @@ async fn fs_rmdir_if_empty(
         })
         .await?;
     Ok((to_json(result)?, None, false))
+}
+
+async fn fs_extract_text(
+    dispatcher: &CapabilityDispatcher,
+    req: &CapabilityInvokeRequest,
+) -> DispatchResult {
+    let args: FsExtractTextRequest = parse_args(&req.arguments)?;
+    let roots = canonicalize_allowed_roots(&req.scope.allowed_paths)?;
+    if args.paths.len() > MAX_EXTRACT_BATCH {
+        return Err(crate::dispatcher::invalid_req(&format!(
+            "native.fs.extract_text@1 accepts at most {MAX_EXTRACT_BATCH} paths per batch."
+        )));
+    }
+    let mut validated_paths = Vec::with_capacity(args.paths.len());
+    for raw in &args.paths {
+        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+    }
+    let max_chars_per_file = args.max_chars_per_file;
+    let max_total_chars = args.max_total_chars;
+    let max_file_bytes = args.max_file_bytes;
+    let enable_ocr = args.enable_ocr;
+    // Allow generous timeout for multi-file PDF + OCR extraction if not explicitly provided.
+    let timeout_ms = req.timeout_ms.or(Some(30_000));
+    let result = dispatcher
+        .run_blocking(timeout_ms, move |a| {
+            Ok(a.fs_extract_text(
+                &validated_paths,
+                max_chars_per_file,
+                max_total_chars,
+                max_file_bytes,
+                enable_ocr,
+            ))
+        })
+        .await?;
+    Ok((to_json(result)?, None, true))
 }
 
 #[cfg(test)]
