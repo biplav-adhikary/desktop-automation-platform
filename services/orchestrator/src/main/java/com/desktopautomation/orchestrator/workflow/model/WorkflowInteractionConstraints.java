@@ -1,6 +1,6 @@
 package com.desktopautomation.orchestrator.workflow.model;
 
-import com.desktopautomation.orchestrator.nativeclient.ExecutionStrategy;
+import com.desktopautomation.orchestrator.platform.nativeclient.ExecutionStrategy;
 import java.util.List;
 import java.util.Set;
 

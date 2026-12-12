@@ -1,6 +1,0 @@
-package com.desktopautomation.orchestrator.api;
-
-import java.time.Instant;
-
-/** Consistent error payload returned for rejected or unhandled API requests. */
-public record ApiErrorResponse(String code, String message, Instant timestamp) {}

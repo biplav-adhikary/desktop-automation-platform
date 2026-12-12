@@ -13,6 +13,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.desktopautomation.orchestrator.llm.domain.ModelConnectionTestResult;
+import com.desktopautomation.orchestrator.llm.domain.ModelGateway;
+import com.desktopautomation.orchestrator.llm.domain.ModelLocality;
+import com.desktopautomation.orchestrator.llm.domain.SecretResolverPort;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;

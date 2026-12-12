@@ -3,11 +3,13 @@ package com.desktopautomation.orchestrator.engine;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.desktopautomation.orchestrator.engine.CapabilityPolicyValidator.PolicyViolationException;
-import com.desktopautomation.orchestrator.nativeclient.CapabilityDescriptor;
-import com.desktopautomation.orchestrator.nativeclient.EffectClass;
-import com.desktopautomation.orchestrator.nativeclient.ExecutionStrategy;
-import com.desktopautomation.orchestrator.nativeclient.InvocationScope;
+import com.desktopautomation.orchestrator.engine.domain.CapabilityPolicyValidator;
+import com.desktopautomation.orchestrator.engine.domain.CapabilityPolicyValidator.PolicyViolationException;
+import com.desktopautomation.orchestrator.engine.domain.InteractionConstraints;
+import com.desktopautomation.orchestrator.platform.nativeclient.CapabilityDescriptor;
+import com.desktopautomation.orchestrator.platform.nativeclient.EffectClass;
+import com.desktopautomation.orchestrator.platform.nativeclient.ExecutionStrategy;
+import com.desktopautomation.orchestrator.platform.nativeclient.InvocationScope;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

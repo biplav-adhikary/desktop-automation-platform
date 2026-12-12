@@ -20,7 +20,7 @@
 ### 1. GraalVM Community Edition (CE) + Spring Boot 4 AOT (`native-maven-plugin`)
 - Adopt **GraalVM Community Edition (CE)** (`GPL-2.0-only WITH Classpath-exception-2.0`, e.g., Homebrew `graalvm` keg-only formula on macOS) rather than Oracle GraalVM (GFTC license) to keep redistribution compatible with an open-source project.
 - Configure `org.graalvm.buildtools:native-maven-plugin` in `services/orchestrator/pom.xml` (managed by `spring-boot-starter-parent:4.2.0`) targeting executable name `orchestrator`, with `--enable-native-access=ALL-UNNAMED` for SQLite JNI loading.
-- Maintain explicit Spring AOT metadata in `com.desktopautomation.orchestrator.aot.OrchestratorRuntimeHints` (`RuntimeHintsRegistrar`), registering:
+- Maintain explicit Spring AOT metadata in `com.desktopautomation.orchestrator.platform.aot.OrchestratorRuntimeHints` (`RuntimeHintsRegistrar`), registering:
   - All JSON-bound DTOs and records via `BindingReflectionHintsRegistrar` plus their array types (`type.arrayType()`) required by Jackson 3 collection serialization.
   - Private JSON envelopes (`NativeSecretResolver$SecretResolveEnvelope`, `NativeCapabilityClient$CapabilityCatalogEnvelope`).
   - Flyway SQL migration patterns (`db/migration/*.sql`) and SQLite JDBC driver classes (supplementing `sqlite-jdbc`'s built-in `META-INF/native-image/` metadata and the GraalVM Reachability Metadata Repository for LangChain4j).
