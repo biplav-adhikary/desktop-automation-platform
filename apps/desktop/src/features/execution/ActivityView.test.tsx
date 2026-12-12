@@ -1,0 +1,107 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MotionConfig } from "motion/react";
+import { describe, expect, it, vi } from "vitest";
+import type { ExecutionResponse } from "@/api/workflowClient";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ActivityView } from "./ActivityView";
+
+function makeExecution(id: string, index: number): ExecutionResponse {
+  return {
+    id,
+    profileId: "default",
+    workflowId: index % 2 === 0 ? "workspace-organizer" : "folder-audit",
+    workflowVersion: "1.0.0",
+    state: "SUCCEEDED",
+    currentStepId: null,
+    allowVisualControl: false,
+    inputs: { targetDirectory: `/Users/alice/Downloads/run-${index}` },
+    scope: {
+      allowedPaths: [`/Users/alice/Downloads/run-${index}`],
+      allowedAppBundleIds: [],
+    },
+    checkpoint: {},
+    summary: {},
+    error: null,
+    pendingApproval: null,
+    createdAt: "2026-12-12T10:00:00Z",
+    updatedAt: "2026-12-12T10:05:00Z",
+    completedAt: "2026-12-12T10:05:00Z",
+  };
+}
+
+describe("ActivityView layout modes", () => {
+  it("renders scrollable multi-run list and supports toggle-hide and Focus View transitions", () => {
+    const executions = Array.from({ length: 6 }, (_, idx) =>
+      makeExecution(`exec_run_${idx + 1}`, idx + 1),
+    );
+    const onSelectExecution = vi.fn();
+
+    render(
+      <MotionConfig reducedMotion="always">
+        <TooltipProvider>
+          <ActivityView
+            executions={executions}
+            activeExecution={executions[0]!}
+            events={[]}
+            journal={[]}
+            actionPending={false}
+            actionError={null}
+            onSelectExecution={onSelectExecution}
+            onDecideApproval={vi.fn()}
+            onPause={vi.fn()}
+            onResume={vi.fn()}
+            onCancel={vi.fn()}
+            onUndo={vi.fn()}
+            onGoToWorkflows={vi.fn()}
+          />
+        </TooltipProvider>
+      </MotionConfig>,
+    );
+
+    // All 6 runs appear in the independently scrollable Activity list
+    const listAside = screen.getByLabelText("Activity runs list");
+    expect(within(listAside).getByText("6 run(s)")).toBeInTheDocument();
+    expect(
+      within(listAside).getByText("/Users/alice/Downloads/run-6"),
+    ).toBeInTheDocument();
+
+    // Clicking the currently selected run toggles details hidden (list mode)
+    const firstRunBtn = within(listAside)
+      .getByText("/Users/alice/Downloads/run-1")
+      .closest("button")!;
+    fireEvent.click(firstRunBtn);
+    expect(
+      screen.getByRole("button", { name: "Show Details" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Focus View/i })).toBeNull();
+
+    // Clicking another run selects it and brings details back into split view
+    const secondRunBtn = within(screen.getByLabelText("Activity runs list"))
+      .getByText("/Users/alice/Downloads/run-2")
+      .closest("button")!;
+    fireEvent.click(secondRunBtn);
+    expect(onSelectExecution).toHaveBeenCalledWith("exec_run_2");
+    expect(
+      screen.getByRole("button", { name: /Focus View/i }),
+    ).toBeInTheDocument();
+
+    // Entering Focus View hides the left rail and shows All Activity + run steppers
+    fireEvent.click(screen.getByRole("button", { name: /Focus View/i }));
+    expect(
+      screen.getByRole("button", { name: /All Activity \(6\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Next run" }),
+    ).toBeInTheDocument();
+
+    // Clicking Next run navigates to the next execution
+    fireEvent.click(screen.getByRole("button", { name: "Next run" }));
+    expect(onSelectExecution).toHaveBeenCalledWith("exec_run_2");
+
+    // Returning via All Activity restores the master rail
+    fireEvent.click(
+      screen.getByRole("button", { name: /All Activity \(6\)/i }),
+    );
+    expect(screen.getByLabelText("Activity runs list")).toBeInTheDocument();
+  });
+});

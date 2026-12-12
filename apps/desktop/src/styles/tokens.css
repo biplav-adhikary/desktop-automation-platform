@@ -12,13 +12,13 @@
   --bg-elevated: #1c1f27;
   --bg-input: #101217;
 
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-default: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
 
-  --text-primary: #f4f5f8;
-  --text-secondary: #9ca3b4;
-  --text-muted: #6e7689;
+  --text-primary: #f8fafc;
+  --text-secondary: #c8d0df;
+  --text-muted: #9aa4b8;
 
   --accent-primary: #6366f1;
   --accent-primary-hover: #818cf8;
@@ -72,70 +72,71 @@
 .light {
   color-scheme: light;
 
-  --bg-app: #f3f4f8;
-  --bg-sidebar: #e9ecf2;
-  --bg-canvas: #eef0f6;
-  --bg-surface: #fafbfd;
-  --bg-surface-hover: #f0f3f8;
+  --bg-app: #eceff5;
+  --bg-sidebar: #e2e7f0;
+  --bg-canvas: #e8ecf4;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1f5f9;
   --bg-elevated: #ffffff;
   --bg-input: #ffffff;
 
-  --border-subtle: rgba(15, 23, 42, 0.11);
-  --border-default: rgba(15, 23, 42, 0.17);
-  --border-strong: rgba(15, 23, 42, 0.28);
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --border-default: rgba(15, 23, 42, 0.24);
+  --border-strong: rgba(15, 23, 42, 0.38);
 
-  --text-primary: #0b1220;
-  --text-secondary: #334155;
-  --text-muted: #4b5563;
+  --text-primary: #090d16;
+  --text-secondary: #1e293b;
+  --text-muted: #334155;
 
-  --accent-primary: #4338ca;
-  --accent-primary-hover: #3730a3;
+  --accent-primary: #3730a3;
+  --accent-primary-hover: #312e81;
   --accent-soft: #e0e7ff;
-  --accent-border: #818cf8;
+  --accent-border: #6366f1;
 
-  --status-success: #047857;
-  --status-success-soft: #dcfce7;
-  --status-success-border: #34d399;
-  --status-warning: #b45309;
+  --status-success: #065f46;
+  --status-success-soft: #d1fae5;
+  --status-success-border: #10b981;
+  --status-warning: #92400e;
   --status-warning-soft: #fef3c7;
-  --status-warning-border: #f59e0b;
-  --status-danger: #b91c1c;
+  --status-warning-border: #d97706;
+  --status-danger: #991b1b;
   --status-danger-soft: #fee2e2;
-  --status-danger-border: #f87171;
-  --status-info: #0369a1;
+  --status-danger-border: #ef4444;
+  --status-info: #075985;
   --status-info-soft: #e0f2fe;
-  --status-info-border: #38bdf8;
-  --status-violet: #6d28d9;
+  --status-info-border: #0284c7;
+  --status-violet: #5b21b6;
   --status-violet-soft: #ede9fe;
-  --status-violet-border: #a78bfa;
+  --status-violet-border: #7c3aed;
 
   --shadow-inset:
-    0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+    0 1px 2px rgba(15, 23, 42, 0.08), 0 1px 1px rgba(15, 23, 42, 0.05);
   --shadow-card:
-    0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+    0 1px 3px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-card-hover:
-    0 6px 18px -4px rgba(15, 23, 42, 0.1), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+    0 8px 20px -4px rgba(15, 23, 42, 0.14),
+    0 2px 6px -1px rgba(15, 23, 42, 0.08);
   --shadow-elevated:
-    0 12px 32px -4px rgba(15, 23, 42, 0.14),
-    0 4px 12px -2px rgba(15, 23, 42, 0.08);
+    0 14px 34px -4px rgba(15, 23, 42, 0.18),
+    0 4px 12px -2px rgba(15, 23, 42, 0.1);
   --shadow-control:
-    0 1px 2px rgba(15, 23, 42, 0.07), 0 0.5px 1px rgba(15, 23, 42, 0.04);
+    0 1px 2px rgba(15, 23, 42, 0.09), 0 0.5px 1px rgba(15, 23, 42, 0.05);
   --shadow-primary:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(67, 56, 202, 0.3);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(55, 48, 163, 0.35);
 
-  --spotlight-color: rgba(79, 70, 229, 0.16);
-  --dot-grid-color: rgba(15, 23, 42, 0.19);
-  --radar-sweep: rgba(2, 132, 199, 0.42);
-  --overlay-backdrop: rgba(15, 23, 42, 0.38);
+  --spotlight-color: rgba(67, 56, 202, 0.14);
+  --dot-grid-color: rgba(15, 23, 42, 0.22);
+  --radar-sweep: rgba(2, 132, 199, 0.45);
+  --overlay-backdrop: rgba(15, 23, 42, 0.45);
 
-  --thumb-glow-emerald: #059669;
-  --thumb-glow-indigo: #4f46e5;
-  --thumb-glow-sky: #0284c7;
-  --thumb-glow-violet: #7c3aed;
-  --thumb-glow-opacity: 0.32;
+  --thumb-glow-emerald: #047857;
+  --thumb-glow-indigo: #4338ca;
+  --thumb-glow-sky: #0369a1;
+  --thumb-glow-violet: #6d28d9;
+  --thumb-glow-opacity: 0.28;
 
-  --aurora-color-1: #4f46e5;
-  --aurora-color-2: #059669;
-  --aurora-opacity-1: 0.24;
-  --aurora-opacity-2: 0.18;
+  --aurora-color-1: #4338ca;
+  --aurora-color-2: #047857;
+  --aurora-opacity-1: 0.22;
+  --aurora-opacity-2: 0.16;
 }

@@ -28,6 +28,7 @@ export interface WorkflowConfigViewProps {
   error: string | null;
   suggestedFolders: SuggestedFolder[];
   activeModel: ConfiguredProviderSummary | null;
+  platformHint?: string | null;
   submitting: boolean;
   submitError: string | null;
   onBack: () => void;
@@ -41,6 +42,7 @@ export function WorkflowConfigView({
   error,
   suggestedFolders,
   activeModel,
+  platformHint,
   submitting,
   submitError,
   onBack,
@@ -248,6 +250,7 @@ export function WorkflowConfigView({
           <DynamicWorkflowForm
             workflow={workflow}
             suggestedFolders={suggestedFolders}
+            platformHint={platformHint}
             submitting={submitting}
             onCancel={onBack}
             onSubmit={onSubmit}

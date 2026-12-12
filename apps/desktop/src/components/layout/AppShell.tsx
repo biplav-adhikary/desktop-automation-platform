@@ -40,7 +40,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+    <div className="flex h-screen overflow-hidden overscroll-none bg-[var(--bg-app)] text-[var(--text-primary)]">
       <Sidebar
         activeView={activeView}
         collapsed={sidebarCollapsed}
@@ -60,7 +60,7 @@ export function AppShell({
           disabled={controlLockBusy}
           onInterrupt={onInterruptControlLock}
         />
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
         </main>
       </div>

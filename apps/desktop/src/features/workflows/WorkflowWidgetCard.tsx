@@ -65,8 +65,16 @@ export function WorkflowWidgetCard({
         className="flex flex-1 flex-col justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)] rounded-2xl cursor-pointer"
       >
         {/* Huge Visual Thumbnail Stage (~58% of widget) */}
-        <div className="relative m-2.5 h-48 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-          <WorkflowThumbnail workflow={workflow} isHovered={hovered} />
+        <div className="relative m-2.5 h-48 isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+          <div
+            className="h-full w-full overflow-hidden rounded-[11px]"
+            style={{
+              transform: "translateZ(0)",
+              clipPath: "inset(0 round 11px)",
+            }}
+          >
+            <WorkflowThumbnail workflow={workflow} isHovered={hovered} />
+          </div>
 
           <Badge
             variant={modeVariant}

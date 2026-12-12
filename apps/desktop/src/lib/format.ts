@@ -127,10 +127,94 @@ export function formatCapabilityStepLabel(capabilityId: string): string {
   if (base.includes("apply")) return "Organize";
   if (base.includes("move")) return "Move";
   if (base.includes("list")) return "Index";
+  if (base.includes("extract_text")) return "Read & OCR";
   if (base.includes("llm") || base.includes("model")) return "AI Reason";
   if (base.includes("ui") || base.includes("accessibility"))
     return "Control UI";
   if (base.includes("screenshot")) return "Observe";
   const last = base.split(".").pop() ?? base;
   return formatCategory(last);
+}
+
+const CAPABILITY_FRIENDLY_NAMES: Record<string, string> = {
+  "native.fs.list": "List Folder Contents",
+  "native.fs.scan": "Scan Directory Tree",
+  "native.fs.inspect": "Inspect File Metadata & Headers",
+  "native.fs.hash": "Compute SHA-256 File Hashes",
+  "native.fs.mkdir": "Create Folder",
+  "native.fs.move": "Move File",
+  "native.fs.rmdir_if_empty": "Remove Empty Folder",
+  "native.fs.read_text": "Read Text File",
+  "native.fs.write_text": "Write Text File",
+  "native.fs.extract_text": "Extract Document & Image Text (OCR)",
+  "native.permissions.check": "Check OS Permissions",
+  "native.control.acquire": "Acquire Desktop Control Lock",
+  "native.control.release": "Release Desktop Control Lock",
+  "native.app.list": "List Running Applications",
+  "native.app.launch": "Launch Application",
+  "native.app.focus": "Focus Application",
+  "native.window.list": "List Open Windows",
+  "native.window.focus": "Focus Window",
+  "native.ax.inspect_tree": "Inspect Accessibility Tree",
+  "native.ax.find_elements": "Find UI Elements",
+  "native.ax.click": "Click UI Element",
+  "native.ax.set_value": "Set UI Field Value",
+  "native.ax.read_value": "Read UI Element State",
+  "native.screen.capture": "Capture Screen Observation",
+  "native.input.mouse_move": "Move Pointer",
+  "native.input.mouse_click": "Click Coordinates",
+  "native.input.mouse_scroll": "Scroll View",
+  "native.input.key_type": "Type Text",
+  "native.input.key_combo": "Press Keyboard Shortcut",
+  "compute.workspace_organizer.select_hash_candidates":
+    "Select Duplicate Candidates",
+  "compute.workspace_organizer.plan": "Build Organization Plan",
+  "runtime.organization.apply_plan": "Apply Organization Plan",
+  "compute.document_finder.select_targets": "Select Searchable Documents",
+  "compute.document_finder.prepare": "Pre-Score & Prepare Excerpts",
+  "compute.document_finder.verify": "Verify Document Citations",
+  "model.structured_output": "AI Structured Reasoning",
+};
+
+/** Maps a technical capability ID (e.g. `native.fs.list@1`) to a readable user-facing label. */
+export function formatCapabilityName(capabilityId: string): string {
+  const base = capabilityId.split("@")[0] ?? capabilityId;
+  const known = CAPABILITY_FRIENDLY_NAMES[base];
+  if (known) return known;
+  const segments = base.split(".").filter(Boolean);
+  const meaningful = segments.slice(-2).join(" ");
+  return formatCategory(meaningful || base);
+}
+
+/** Converts a snake_case or kebab-case step ID (e.g. `list_entries`) into Title Case. */
+export function formatStepName(stepId: string): string {
+  return formatCategory(stepId);
+}
+
+const CAPABILITY_ID_IN_PARENS = /\s*\(([a-z][a-z0-9_.-]+@\d+)\)/i;
+
+/**
+ * Extracts an embedded technical capability ID (like `(native.fs.list@1)`) from an event message
+ * or payload so the UI can render a clean human-readable message alongside a friendly capability chip.
+ */
+export function parseEventCapability(
+  message: string,
+  payload?: Record<string, unknown>,
+): {
+  cleanMessage: string;
+  capabilityId: string | null;
+  capabilityLabel: string | null;
+} {
+  const match = message.match(CAPABILITY_ID_IN_PARENS);
+  const payloadCap =
+    typeof payload?.capabilityId === "string" ? payload.capabilityId : null;
+  const capabilityId = match?.[1] ?? payloadCap;
+  const cleanMessage = match
+    ? message.replace(CAPABILITY_ID_IN_PARENS, "")
+    : message;
+  return {
+    cleanMessage,
+    capabilityId,
+    capabilityLabel: capabilityId ? formatCapabilityName(capabilityId) : null,
+  };
 }
