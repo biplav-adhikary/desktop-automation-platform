@@ -56,7 +56,7 @@ export function OnboardingFlow({
 
   return (
     <div
-      className="relative h-screen overflow-y-auto overflow-x-hidden bg-[var(--bg-app)] text-[var(--text-primary)]"
+      className="relative h-screen overflow-y-auto overflow-x-hidden overscroll-contain bg-[var(--bg-app)] text-[var(--text-primary)]"
       aria-label="Welcome onboarding"
     >
       <AmbientAurora className="fixed" />

@@ -77,7 +77,7 @@ export function Sidebar({
     <aside
       aria-label="Primary navigation"
       className={cn(
-        "flex h-full shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-3 transition-[width] duration-200 ease-out",
+        "flex h-full shrink-0 flex-col justify-between gap-4 overflow-y-auto overscroll-contain border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-3 transition-[width] duration-200 ease-out",
         collapsed ? "w-[64px]" : "w-[232px]",
       )}
     >
