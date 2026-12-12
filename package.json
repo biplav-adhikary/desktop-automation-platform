@@ -19,6 +19,7 @@
     "format:check": "./scripts/format.sh --check",
     "lint": "pnpm --filter @dap/desktop lint",
     "db:shell": "./scripts/db.sh shell",
-    "db:inspect": "./scripts/db.sh inspect"
+    "db:inspect": "./scripts/db.sh inspect",
+    "db:dbeaver": "./scripts/db.sh dbeaver"
   }
 }
