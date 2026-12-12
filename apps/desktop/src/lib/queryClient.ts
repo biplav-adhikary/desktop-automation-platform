@@ -22,6 +22,7 @@ export const queryKeys = {
     all: ["models"] as const,
     catalog: ["models", "catalog"] as const,
     config: ["models", "config"] as const,
+    sessionStatus: ["models", "session-status"] as const,
   },
   workflows: {
     all: ["workflows"] as const,

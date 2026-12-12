@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   getBackendStatus,
   isTauriRuntime,
@@ -9,18 +9,12 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { ActivityView } from "@/features/execution/ActivityView";
 import { FixtureSandboxView } from "@/features/fixture/FixtureSandboxView";
+import { ModelConfigProvider } from "@/features/models/ModelConfigProvider";
 import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { SystemReadinessView } from "@/features/system/SystemReadinessView";
 import { WorkflowConfigView } from "@/features/workflows/WorkflowConfigView";
 import { WorkflowHomeView } from "@/features/workflows/WorkflowHomeView";
-import {
-  useDeleteModelKeyMutation,
-  useModelCatalogQuery,
-  useModelConfigQuery,
-  useSaveModelConfigMutation,
-  useTestModelConnectionMutation,
-} from "@/hooks/queries/useModelQueries";
 import {
   useCheckHealthMutation,
   useEngineStatusQuery,
@@ -36,6 +30,7 @@ import {
   useExecutionJournalQuery,
   useExecutionsQuery,
   usePauseExecutionMutation,
+  useRefineExecutionPlanMutation,
   useResumeExecutionMutation,
   useStartExecutionMutation,
   useSuggestedFoldersQuery,
@@ -90,6 +85,8 @@ export function App() {
     },
   });
 
+  const hadHealthySessionRef = useRef(false);
+
   // Subscribe to Tauri managed-backend lifecycle events and push into Zustand store
   useEffect(() => {
     if (!tauriAvailable || isFixtureMode) return;
@@ -105,19 +102,24 @@ export function App() {
         useAppStore.getState().backendStatus?.state === "Healthy";
       setBackendStatus(snapshot);
       setBackendIpcError(null);
-      if (!prevHealthy && snapshot.state === "Healthy") {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.engineStatus,
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.workflows.all,
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.executions.all,
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.models.all,
-        });
+      if (snapshot.state === "Healthy") {
+        // Only invalidate queries on reconnect after a prior healthy session dropped.
+        // On initial boot, `enabled: backendHealthy` already fires each query cleanly once.
+        if (!prevHealthy && hadHealthySessionRef.current) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.engineStatus,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.workflows.all,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.executions.all,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.models.all,
+          });
+        }
+        hadHealthySessionRef.current = true;
       }
     };
 
@@ -154,12 +156,6 @@ export function App() {
 
   // Server/IPC queries via TanStack Query
   const engineStatusQuery = useEngineStatusQuery(
-    backendHealthy && !isFixtureMode,
-  );
-  const modelCatalogQuery = useModelCatalogQuery(
-    backendHealthy && !isFixtureMode,
-  );
-  const modelConfigQuery = useModelConfigQuery(
     backendHealthy && !isFixtureMode,
   );
   const workflowsQuery = useWorkflowsQuery(backendHealthy && !isFixtureMode);
@@ -203,13 +199,11 @@ export function App() {
   const interruptLockMutation = useInterruptControlLockMutation();
   const startExecutionMutation = useStartExecutionMutation();
   const decideApprovalMutation = useDecideApprovalMutation();
+  const refinePlanMutation = useRefineExecutionPlanMutation();
   const pauseMutation = usePauseExecutionMutation();
   const resumeMutation = useResumeExecutionMutation();
   const cancelMutation = useCancelExecutionMutation();
   const undoMutation = useUndoExecutionMutation();
-  const saveModelConfigMutation = useSaveModelConfigMutation();
-  const deleteModelKeyMutation = useDeleteModelKeyMutation();
-  const testModelConnectionMutation = useTestModelConnectionMutation();
 
   if (isFixtureMode) {
     return (
@@ -257,7 +251,10 @@ export function App() {
     null;
 
   return (
-    <>
+    <ModelConfigProvider
+      backendHealthy={backendHealthy && !isFixtureMode}
+      tauriAvailable={tauriAvailable && !isFixtureMode}
+    >
       <AppShell
         activeView={activeView}
         sidebarCollapsed={sidebarCollapsed}
@@ -299,7 +296,6 @@ export function App() {
                 : null
             }
             suggestedFolders={suggestedFoldersQuery.data ?? []}
-            activeModel={modelConfigQuery.data?.active ?? null}
             platformHint={engineStatusQuery.data?.permissions.platform}
             submitting={startExecutionMutation.isPending}
             submitError={
@@ -323,7 +319,18 @@ export function App() {
             platformHint={engineStatusQuery.data?.permissions.platform}
             actionPending={executionActionPending}
             actionError={executionActionError}
+            refiningPlan={refinePlanMutation.isPending}
+            refinePlanError={
+              refinePlanMutation.error instanceof Error
+                ? refinePlanMutation.error.message
+                : refinePlanMutation.error
+                  ? String(refinePlanMutation.error)
+                  : null
+            }
             onSelectExecution={(id) => setSelectedExecutionId(id)}
+            onRefinePlan={(executionId, instruction) =>
+              refinePlanMutation.mutate({ executionId, instruction })
+            }
             onDecideApproval={(executionId, approvalId, payload) =>
               decideApprovalMutation.mutate({
                 executionId,
@@ -363,40 +370,8 @@ export function App() {
           <SettingsView
             theme={theme}
             platformHint={engineStatusQuery.data?.permissions.platform}
-            modelCatalog={modelCatalogQuery.data ?? []}
-            modelConfig={modelConfigQuery.data ?? null}
-            modelLoading={
-              modelCatalogQuery.isLoading || modelConfigQuery.isLoading
-            }
-            modelSaving={saveModelConfigMutation.isPending}
-            modelDeletingKey={deleteModelKeyMutation.isPending}
-            modelTesting={testModelConnectionMutation.isPending}
-            modelSaveError={
-              saveModelConfigMutation.error instanceof Error
-                ? saveModelConfigMutation.error.message
-                : deleteModelKeyMutation.error instanceof Error
-                  ? deleteModelKeyMutation.error.message
-                  : null
-            }
-            modelTestResult={testModelConnectionMutation.data ?? null}
-            modelTestError={
-              testModelConnectionMutation.error instanceof Error
-                ? testModelConnectionMutation.error.message
-                : null
-            }
             onChangeTheme={setTheme}
             onReplayOnboarding={replayOnboarding}
-            onSaveModelConfig={(payload, onSuccess) =>
-              saveModelConfigMutation.mutate(payload, {
-                onSuccess: () => onSuccess?.(),
-              })
-            }
-            onDeleteModelKey={(providerId) =>
-              deleteModelKeyMutation.mutate(providerId)
-            }
-            onTestModelConnection={(payload) =>
-              testModelConnectionMutation.mutate(payload)
-            }
           />
         )}
       </AppShell>
@@ -415,7 +390,7 @@ export function App() {
         onCheckHealth={() => checkHealthMutation.mutate()}
         onReplayOnboarding={replayOnboarding}
       />
-    </>
+    </ModelConfigProvider>
   );
 }
 

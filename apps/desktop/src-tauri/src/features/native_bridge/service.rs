@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use native_interaction::contract::ControlLockStatus;
 use native_interaction::dispatcher::CapabilityDispatcher;
-use native_interaction::secrets::{default_secret_store, SecretStore};
+use native_interaction::secrets::{
+    default_credential_vault, SecretStore, SessionCachedSecretStore,
+};
 use native_interaction::server::NativeServerHandle;
 use tokio::sync::Mutex;
 
@@ -15,7 +17,7 @@ use crate::features::backend::models::NativeServerEndpoint;
 /// Only the Spring Boot orchestrator receives them via its launch environment variables.
 pub struct NativeBridgeService {
     dispatcher: Arc<CapabilityDispatcher>,
-    secret_store: Arc<dyn SecretStore>,
+    credential_vault: Arc<SessionCachedSecretStore>,
     server_handle: Mutex<Option<NativeServerHandle>>,
 }
 
@@ -29,14 +31,19 @@ impl NativeBridgeService {
     pub fn new() -> Self {
         Self {
             dispatcher: Arc::new(CapabilityDispatcher::new_default()),
-            secret_store: default_secret_store(),
+            credential_vault: default_credential_vault(),
             server_handle: Mutex::new(None),
         }
     }
 
-    /// Returns the shared OS-native credential store for direct secret writes from Settings.
+    /// Returns the shared biometric-gated, session-cached credential vault.
+    pub fn credential_vault(&self) -> Arc<SessionCachedSecretStore> {
+        Arc::clone(&self.credential_vault)
+    }
+
+    /// Returns the shared credential store view for direct secret writes from Settings.
     pub fn secret_store(&self) -> Arc<dyn SecretStore> {
-        Arc::clone(&self.secret_store)
+        Arc::clone(&self.credential_vault) as Arc<dyn SecretStore>
     }
 
     /// Starts the local loopback Axum capability server and returns its endpoint/token
@@ -44,7 +51,7 @@ impl NativeBridgeService {
     pub async fn start_server(&self) -> Result<NativeServerEndpoint, String> {
         let server = NativeServerHandle::start_loopback_with_secrets(
             Arc::clone(&self.dispatcher),
-            Arc::clone(&self.secret_store),
+            self.secret_store(),
         )
         .await?;
         let endpoint = NativeServerEndpoint {
@@ -65,8 +72,9 @@ impl NativeBridgeService {
         self.dispatcher.control_lock().force_clear().await;
     }
 
-    /// Gracefully shuts down the Axum server and clears any lingering control lock.
+    /// Gracefully shuts down the Axum server, wipes the credential session cache, and clears locks.
     pub async fn shutdown(&self) {
+        self.credential_vault.lock_session();
         self.clear_control_lock().await;
         if let Some(mut handle) = self.server_handle.lock().await.take() {
             handle.shutdown();

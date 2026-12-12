@@ -8,6 +8,7 @@ import com.desktopautomation.orchestrator.platform.profile.ProfileResolver;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -63,6 +64,44 @@ public class ModelController {
             @PathVariable String providerId) {
         String profileId = profileResolver.resolveProfileId(profileHeader);
         return configService.deleteConfig(profileId, providerId);
+    }
+
+    @PostMapping("/keys")
+    public ModelConfigResponse registerApiKey(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @RequestBody RegisterApiKeyRequest request) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.registerApiKey(profileId, request);
+    }
+
+    @PatchMapping("/keys/{keyId}")
+    public ModelConfigResponse renameApiKey(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String keyId,
+            @RequestBody RenameApiKeyRequest request) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.renameApiKey(
+                profileId, keyId, request == null ? null : request.label());
+    }
+
+    @PostMapping("/keys/{keyId}/default")
+    public ModelConfigResponse setDefaultApiKey(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String keyId) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.setDefaultApiKey(profileId, keyId);
+    }
+
+    @DeleteMapping("/keys/{keyId}")
+    public DeleteApiKeyResponse deleteApiKey(
+            @RequestHeader(value = ProfileResolver.PROFILE_ID_HEADER, required = false)
+                    String profileHeader,
+            @PathVariable String keyId) {
+        String profileId = profileResolver.resolveProfileId(profileHeader);
+        return configService.deleteApiKey(profileId, keyId);
     }
 
     @PostMapping("/test")
