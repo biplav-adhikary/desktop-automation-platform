@@ -2,17 +2,24 @@ import { motion } from "motion/react";
 import {
   AlertCircle,
   ArrowRight,
-  HardDrive,
+  LayoutGrid,
   RefreshCw,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { useMemo } from "react";
 import type { ExecutionResponse, WorkflowSummary } from "@/api/workflowClient";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
+import {
+  formatCategory,
+  getCategoryOrder,
+  isAiExecutionMode,
+} from "@/lib/format";
 import { getPlatformInfo } from "@/lib/platform";
 import { type ModeFilter, useAppStore } from "@/stores/useAppStore";
+import { getCategoryIcon } from "./categoryIcons";
 import { WorkflowWidgetCard } from "./WorkflowWidgetCard";
 
 export interface WorkflowHomeViewProps {
@@ -31,9 +38,9 @@ export function WorkflowHomeView({
   onRefresh,
 }: WorkflowHomeViewProps) {
   const modeFilter = useAppStore((s) => s.modeFilter);
-  const offlineOnly = useAppStore((s) => s.offlineOnly);
+  const categoryFilter = useAppStore((s) => s.categoryFilter);
   const setModeFilter = useAppStore((s) => s.setModeFilter);
-  const toggleOfflineOnly = useAppStore((s) => s.toggleOfflineOnly);
+  const setCategoryFilter = useAppStore((s) => s.setCategoryFilter);
   const resetFilters = useAppStore((s) => s.resetFilters);
   const openWorkflowConfig = useAppStore((s) => s.openWorkflowConfig);
   const openExecution = useAppStore((s) => s.openExecution);
@@ -48,10 +55,39 @@ export function WorkflowHomeView({
   );
   const highlightedRun = pendingApprovalRun ?? runningRun;
 
+  const matchesMode = (wf: WorkflowSummary) => {
+    if (modeFilter === "ALL") return true;
+    if (modeFilter === "DETERMINISTIC") {
+      return wf.executionMode === "DETERMINISTIC";
+    }
+    return isAiExecutionMode(wf.executionMode);
+  };
+
+  // Build ordered domain category chips from loaded workflows (respecting active mode tab).
+  const categoryBuckets = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const wf of workflows) {
+      const slug = (wf.category || "general").trim().toLowerCase();
+      counts.set(slug, (counts.get(slug) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => {
+        const orderDiff = getCategoryOrder(a) - getCategoryOrder(b);
+        return orderDiff !== 0 ? orderDiff : a.localeCompare(b);
+      })
+      .map(([slug, count]) => ({
+        slug,
+        label: formatCategory(slug),
+        count,
+      }));
+  }, [workflows]);
+
   const filteredWorkflows = workflows.filter((wf) => {
-    const modeMatch = modeFilter === "ALL" || wf.executionMode === modeFilter;
-    const offlineMatch = !offlineOnly || wf.connectivity === "OFFLINE_CAPABLE";
-    return modeMatch && offlineMatch;
+    const modeMatch = matchesMode(wf);
+    const slug = (wf.category || "general").trim().toLowerCase();
+    const categoryMatch =
+      categoryFilter === "ALL" || slug === categoryFilter.toLowerCase();
+    return modeMatch && categoryMatch;
   });
 
   return (
@@ -87,27 +123,63 @@ export function WorkflowHomeView({
             <TabsList aria-label="Filter workflows by type">
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value="DETERMINISTIC">Rule-Based</TabsTrigger>
-              <TabsTrigger value="AI_POWERED">AI</TabsTrigger>
-              <TabsTrigger value="HYBRID">Hybrid</TabsTrigger>
+              <TabsTrigger value="AI_POWERED">AI-Powered</TabsTrigger>
             </TabsList>
           </Tabs>
-
-          <button
-            type="button"
-            aria-pressed={offlineOnly}
-            onClick={toggleOfflineOnly}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer",
-              offlineOnly
-                ? "border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-default)]",
-            )}
-          >
-            <HardDrive className="h-3.5 w-3.5" />
-            Offline only
-          </button>
         </div>
       </header>
+
+      {/* Domain Category Filter Bar */}
+      {categoryBuckets.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter workflows by category"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          <button
+            type="button"
+            aria-pressed={categoryFilter === "ALL"}
+            onClick={() => setCategoryFilter("ALL")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer",
+              categoryFilter === "ALL"
+                ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-primary-hover)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]",
+            )}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>All Topics</span>
+            <span className="font-mono text-[10px] opacity-75">
+              {workflows.length}
+            </span>
+          </button>
+
+          {categoryBuckets.map((bucket) => {
+            const Icon = getCategoryIcon(bucket.slug);
+            const active = categoryFilter === bucket.slug;
+            return (
+              <button
+                key={bucket.slug}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCategoryFilter(bucket.slug)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer",
+                  active
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-primary-hover)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{bucket.label}</span>
+                <span className="font-mono text-[10px] opacity-75">
+                  {bucket.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Conditional Active / Approval Run Banner */}
       {highlightedRun && (
@@ -215,8 +287,7 @@ export function WorkflowHomeView({
             No workflows match your active filters.
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Try switching back to All workflow types or clearing the offline
-            filter.
+            Try switching back to All workflow types or selecting All Topics.
           </p>
           <Button
             variant="secondary"

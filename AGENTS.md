@@ -8,11 +8,10 @@ This is an open-source, local-first desktop automation platform.
 
 The platform allows users to select reusable workflows, describe the outcome they want, and let an autonomous agent accomplish the task using available desktop, application, and system capabilities.
 
-The platform supports three workflow execution categories:
+The platform supports two workflow execution categories:
 
-1. Deterministic: conventional code and predefined logic without mandatory LLM usage.
-2. AI-powered: LLM-based understanding, interpretation, classification, or reasoning.
-3. Hybrid: deterministic operations combined with AI-powered reasoning.
+1. Deterministic (`DETERMINISTIC`, shown as "Rule-Based"): conventional code and predefined logic without mandatory LLM usage.
+2. AI-powered (`AI_POWERED`): LLM-based understanding, interpretation, classification, or reasoning (commonly combined with deterministic execution steps, local privacy shielding, and reversible actions).
 
 The product is workflow-first, not chatbot-first.
 
@@ -303,9 +302,8 @@ The initial product targets:
 - macOS.
 - First-party workflows.
 - One configured LLM model at a time.
-- A deterministic workflow.
-- An AI-powered workflow.
-- A hybrid workflow.
+- Deterministic (rule-based) workflows.
+- AI-powered workflows (including those combining AI reasoning with deterministic local execution).
 
 Windows support, third-party executable plugins, multi-agent orchestration, and advanced model routing are future considerations unless a feature specification explicitly includes them.
 

@@ -73,8 +73,16 @@ export async function getEngineStatus(): Promise<EngineStatusDto> {
   return invoke<EngineStatusDto>("get_engine_status");
 }
 
+export type PermissionSettingsKind = "accessibility" | "screen_recording";
+
 export async function interruptControlLock(): Promise<ControlLockStatusDto> {
   return invoke<ControlLockStatusDto>("interrupt_control_lock");
+}
+
+export async function openPermissionSettings(
+  permission: PermissionSettingsKind,
+): Promise<void> {
+  return invoke<void>("open_permission_settings", { permission });
 }
 
 export async function subscribeBackendStatus(

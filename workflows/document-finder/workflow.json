@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "name": "AI Document & Screenshot Finder",
   "description": "Search a local folder using natural language. Extracts text from PDFs, Office documents, notes, and on-device screenshot OCR, ranks semantic matches with your configured AI model, and verifies every citation against real files.",
-  "category": "information-discovery",
+  "category": "documents",
   "executionMode": "AI_POWERED",
   "connectivity": "EITHER",
   "reversibility": "REVERSIBLE",

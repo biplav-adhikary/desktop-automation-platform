@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MotionConfig } from "motion/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as backendClient from "@/api/backendClient";
@@ -21,7 +27,7 @@ const SAMPLE_WORKFLOWS: workflowClient.WorkflowSummary[] = [
     version: "1.0.0",
     name: "Smart Workspace Organizer",
     description: "Organize downloads with local tags and duplicate checks.",
-    category: "file-management",
+    category: "cleanup",
     executionMode: "DETERMINISTIC",
     connectivity: "OFFLINE_CAPABLE",
     reversibility: "REVERSIBLE",
@@ -35,7 +41,7 @@ const SAMPLE_WORKFLOWS: workflowClient.WorkflowSummary[] = [
     version: "1.0.0",
     name: "Document Finder",
     description: "Find local documents with natural language.",
-    category: "information-discovery",
+    category: "documents",
     executionMode: "AI_POWERED",
     connectivity: "ONLINE_REQUIRED",
     reversibility: "IRREVERSIBLE",
@@ -44,13 +50,13 @@ const SAMPLE_WORKFLOWS: workflowClient.WorkflowSummary[] = [
 ];
 
 const SAMPLE_WORKFLOW_PACKAGE: workflowClient.WorkflowPackage = {
-  id: "hybrid-doc-brief",
+  id: "ai-doc-brief",
   version: "1.0.0",
   schemaVersion: "1.0.0",
   name: "Document Brief Builder",
   description: "Inspect a target folder and reference file to build a brief.",
-  category: "productivity",
-  executionMode: "HYBRID",
+  category: "work",
+  executionMode: "AI_POWERED",
   connectivity: "EITHER",
   reversibility: "REVERSIBLE",
   inputSchema: {
@@ -158,6 +164,15 @@ describe("App", () => {
     vi.spyOn(modelClient, "getModelConfig").mockResolvedValue({
       active: null,
       configuredProviders: [],
+      apiKeys: [],
+    });
+    vi.spyOn(modelClient, "getCredentialSessionStatus").mockResolvedValue({
+      unlocked: false,
+      biometryType: "touch_id",
+      biometryAvailable: true,
+      deviceAuthAvailable: true,
+      cachedKeyCount: 0,
+      storageMode: "macos_data_protection_keychain",
     });
   });
 
@@ -191,7 +206,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Rule-based, AI-powered, and hybrid workflows ready to configure/i,
+        /Rule-based and AI-powered workflows ready to configure/i,
       ),
     ).toBeInTheDocument();
     expect(
@@ -354,19 +369,32 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Document Finder")).toBeInTheDocument();
 
-    // User-friendly "Rule-Based" label replaces "Deterministic" in UI
+    // User-friendly "Rule-Based" and unified "AI-Powered" labels replace Deterministic/Hybrid
     expect(screen.getAllByText("Rule-Based").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("AI-Powered").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/^Deterministic$/i)).toBeNull();
+    expect(screen.queryByText(/^Hybrid$/i)).toBeNull();
 
     // Global Control Lock banner is surfaced when controlLock.locked === true
     expect(
       await screen.findByText(/Exclusive Desktop Control Active/i),
     ).toBeInTheDocument();
 
-    // Offline-only filter hides online-required AI workflow
-    fireEvent.click(screen.getByRole("button", { name: /Offline only/i }));
+    // Domain category filter narrows catalogue to Cleanup workflows
+    const categoryBar = screen.getByRole("group", {
+      name: /Filter workflows by category/i,
+    });
+    fireEvent.click(
+      within(categoryBar).getByRole("button", { name: /Cleanup/i }),
+    );
     expect(screen.getByText("Smart Workspace Organizer")).toBeInTheDocument();
     expect(screen.queryByText("Document Finder")).toBeNull();
+
+    // Reset back to All Topics
+    fireEvent.click(
+      within(categoryBar).getByRole("button", { name: /All Topics/i }),
+    );
+    expect(screen.getByText("Document Finder")).toBeInTheDocument();
 
     // ⌘K opens the Command Palette
     fireEvent.keyDown(window, { key: "k", metaKey: true });

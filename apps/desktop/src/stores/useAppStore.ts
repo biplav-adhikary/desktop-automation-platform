@@ -5,11 +5,10 @@ import {
   type StateStorage,
 } from "zustand/middleware";
 import type { BackendStatusSnapshot } from "@/api/backendClient";
-import type { ExecutionMode } from "@/api/workflowClient";
 import type { AppNavView } from "@/components/layout/Sidebar";
 import type { ResolvedTheme, ThemePreference } from "@/hooks/useTheme";
 
-export type ModeFilter = "ALL" | ExecutionMode;
+export type ModeFilter = "ALL" | "DETERMINISTIC" | "AI_POWERED";
 
 const memoryFallback = new Map<string, string>();
 
@@ -72,7 +71,7 @@ export interface AppStoreState {
   selectedWorkflowId: string | null;
   selectedExecutionId: string | null;
   modeFilter: ModeFilter;
-  offlineOnly: boolean;
+  categoryFilter: string;
   commandPaletteOpen: boolean;
   backendStatus: BackendStatusSnapshot | null;
   backendIpcError: string | null;
@@ -89,7 +88,7 @@ export interface AppStoreState {
   openExecution: (executionId: string) => void;
   setSelectedExecutionId: (executionId: string | null) => void;
   setModeFilter: (filter: ModeFilter) => void;
-  toggleOfflineOnly: () => void;
+  setCategoryFilter: (category: string) => void;
   resetFilters: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setBackendStatus: (snapshot: BackendStatusSnapshot | null) => void;
@@ -105,7 +104,7 @@ export const INITIAL_APP_STORE_STATE = {
   selectedWorkflowId: null as string | null,
   selectedExecutionId: null as string | null,
   modeFilter: "ALL" as ModeFilter,
-  offlineOnly: false,
+  categoryFilter: "ALL",
   commandPaletteOpen: false,
   backendStatus: null as BackendStatusSnapshot | null,
   backendIpcError: null as string | null,
@@ -144,9 +143,8 @@ export const useAppStore = create<AppStoreState>()(
         set({ selectedExecutionId }),
 
       setModeFilter: (modeFilter) => set({ modeFilter }),
-      toggleOfflineOnly: () =>
-        set((state) => ({ offlineOnly: !state.offlineOnly })),
-      resetFilters: () => set({ modeFilter: "ALL", offlineOnly: false }),
+      setCategoryFilter: (categoryFilter) => set({ categoryFilter }),
+      resetFilters: () => set({ modeFilter: "ALL", categoryFilter: "ALL" }),
 
       setCommandPaletteOpen: (commandPaletteOpen) =>
         set({ commandPaletteOpen }),

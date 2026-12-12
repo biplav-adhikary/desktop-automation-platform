@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "name": "Folder Audit",
   "description": "Inspects a user-selected folder and summarizes its entries after confirmation.",
-  "category": "file-management",
+  "category": "insights",
   "executionMode": "DETERMINISTIC",
   "connectivity": "OFFLINE_CAPABLE",
   "reversibility": "REVERSIBLE",

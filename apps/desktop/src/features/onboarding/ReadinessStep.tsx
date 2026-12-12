@@ -1,7 +1,10 @@
 import { ExternalLink, RefreshCw } from "lucide-react";
-import type {
-  BackendStatusSnapshot,
-  EngineStatusDto,
+import { useState } from "react";
+import {
+  openPermissionSettings,
+  type BackendStatusSnapshot,
+  type EngineStatusDto,
+  type PermissionSettingsKind,
 } from "@/api/backendClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,8 +37,21 @@ export function ReadinessStep({
   const screenGranted = Boolean(
     engineStatus?.permissions.screenRecordingGranted,
   );
-  const axUri = engineStatus?.permissions.accessibilitySettingsUri;
-  const screenUri = engineStatus?.permissions.screenRecordingSettingsUri;
+  const [openingPane, setOpeningPane] = useState<PermissionSettingsKind | null>(
+    null,
+  );
+
+  const handleOpenSettings = async (permission: PermissionSettingsKind) => {
+    if (!tauriAvailable) return;
+    setOpeningPane(permission);
+    try {
+      await openPermissionSettings(permission);
+    } catch {
+      // Non-blocking during onboarding; System -> Permissions surfaces full error details.
+    } finally {
+      setOpeningPane(null);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -108,7 +124,7 @@ export function ReadinessStep({
                 Built-In Local Workflows
               </div>
               <div className="text-xs text-[var(--text-muted)]">
-                Rule-based, AI-powered, and hybrid workflows ready to configure
+                Rule-based and AI-powered workflows ready to configure
               </div>
             </div>
           </div>
@@ -147,24 +163,28 @@ export function ReadinessStep({
           <div className="flex items-center gap-1.5">
             {resolvedPlatform.isMac ? (
               <>
-                {!axGranted && axUri && (
-                  <Button size="sm" variant="secondary" asChild>
-                    <a href={axUri} target="_blank" rel="noopener noreferrer">
-                      Accessibility
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
+                {!axGranted && tauriAvailable && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={openingPane === "accessibility"}
+                    onClick={() => void handleOpenSettings("accessibility")}
+                  >
+                    Accessibility
+                    <ExternalLink className="h-3 w-3" />
                   </Button>
                 )}
-                {!screenGranted && screenUri && (
-                  <Button size="sm" variant="secondary" asChild>
-                    <a
-                      href={screenUri}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Screen Recording
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
+                {!screenGranted && tauriAvailable && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={openingPane === "screen_recording"}
+                    onClick={() => void handleOpenSettings("screen_recording")}
+                  >
+                    Screen Recording
+                    <ExternalLink className="h-3 w-3" />
                   </Button>
                 )}
                 {axGranted && screenGranted && (

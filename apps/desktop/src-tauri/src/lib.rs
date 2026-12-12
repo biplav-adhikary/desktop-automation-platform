@@ -10,16 +10,20 @@ use tauri::{Manager, RunEvent};
 use crate::commands::backend_commands::{
     check_backend_health, get_backend_status, restart_backend,
 };
-use crate::commands::engine_commands::{get_engine_status, interrupt_control_lock};
+use crate::commands::engine_commands::{
+    get_engine_status, interrupt_control_lock, open_permission_settings,
+};
 use crate::commands::model_commands::{
-    delete_model_config, delete_model_key, get_model_catalog, get_model_config, save_model_config,
-    test_model_connection,
+    add_model_api_key, delete_model_api_key, delete_model_config, delete_model_key,
+    get_credential_session_status, get_model_catalog, get_model_config, lock_credential_session,
+    rename_model_api_key, save_model_config, set_default_model_api_key, test_model_connection,
+    unlock_credential_session,
 };
 use crate::commands::workflow_commands::{
     cancel_execution, decide_approval, get_execution, get_execution_events, get_execution_journal,
     get_execution_plan, get_suggested_folders, get_workflow, list_executions, list_workflows,
-    open_file_in_default_app, pause_execution, pick_directory, pick_file, resume_execution,
-    reveal_in_file_manager, start_execution, undo_execution,
+    open_file_in_default_app, pause_execution, pick_directory, pick_file, refine_execution_plan,
+    resume_execution, reveal_in_file_manager, start_execution, undo_execution,
 };
 use crate::state::AppState;
 
@@ -36,12 +40,14 @@ pub fn run() {
             restart_backend,
             get_engine_status,
             interrupt_control_lock,
+            open_permission_settings,
             list_workflows,
             get_workflow,
             start_execution,
             list_executions,
             get_execution,
             get_execution_plan,
+            refine_execution_plan,
             decide_approval,
             pause_execution,
             resume_execution,
@@ -54,8 +60,15 @@ pub fn run() {
             pick_file,
             reveal_in_file_manager,
             open_file_in_default_app,
+            get_credential_session_status,
+            unlock_credential_session,
+            lock_credential_session,
             get_model_catalog,
             get_model_config,
+            add_model_api_key,
+            rename_model_api_key,
+            set_default_model_api_key,
+            delete_model_api_key,
             save_model_config,
             delete_model_key,
             delete_model_config,
