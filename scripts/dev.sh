@@ -22,4 +22,5 @@ if [[ -z "${ORCHESTRATOR_DEV_URL:-}" ]]; then
 fi
 
 cd "$ROOT_DIR"
+export ORCHESTRATOR_LLM_LOG_PROMPTS="${ORCHESTRATOR_LLM_LOG_PROMPTS:-true}"
 pnpm --filter @dap/desktop tauri dev
