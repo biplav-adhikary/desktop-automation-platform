@@ -18,6 +18,11 @@ export function createAppQueryClient(): QueryClient {
 export const queryKeys = {
   engineStatus: ["engine", "status"] as const,
   suggestedFolders: ["system", "suggested-folders"] as const,
+  models: {
+    all: ["models"] as const,
+    catalog: ["models", "catalog"] as const,
+    config: ["models", "config"] as const,
+  },
   workflows: {
     all: ["workflows"] as const,
     detail: (workflowId: string) => ["workflows", workflowId] as const,

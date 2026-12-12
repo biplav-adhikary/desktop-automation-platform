@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::contract::{
-    CapabilityError, FsEntry, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult,
-    FsMoveResult, FsRmdirResult, FsScanResult,
+    CapabilityError, FsEntry, FsExtractTextResult, FsHashedItem, FsInspectedItem, FsMetadata,
+    FsMkdirResult, FsMoveResult, FsRmdirResult, FsScanResult,
 };
-use crate::platform::common::fs_ops;
-use crate::platform::macos::provenance;
+use crate::platform::common::{doc_extract, fs_ops};
+use crate::platform::macos::{ocr, provenance};
 
 pub fn list(path: &Path) -> Result<Vec<FsEntry>, CapabilityError> {
     fs_ops::list_directory(path)
@@ -67,4 +67,21 @@ pub fn rmdir_if_empty(
     allowed_roots: &[PathBuf],
 ) -> Result<FsRmdirResult, CapabilityError> {
     fs_ops::rmdir_if_empty(path, allowed_roots)
+}
+
+pub fn extract_text(
+    paths: &[PathBuf],
+    max_chars_per_file: Option<usize>,
+    max_total_chars: Option<usize>,
+    max_file_bytes: Option<u64>,
+    enable_ocr: bool,
+) -> FsExtractTextResult {
+    doc_extract::extract_text_batch(
+        paths,
+        max_chars_per_file,
+        max_total_chars,
+        max_file_bytes,
+        enable_ocr,
+        Some(&ocr::recognize_text_in_image),
+    )
 }

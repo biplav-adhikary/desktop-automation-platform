@@ -464,6 +464,37 @@ pub struct FsRmdirResult {
     pub skipped_non_empty: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsExtractTextRequest {
+    pub paths: Vec<String>,
+    pub max_chars_per_file: Option<usize>,
+    pub max_total_chars: Option<usize>,
+    pub max_file_bytes: Option<u64>,
+    #[serde(default = "default_true")]
+    pub enable_ocr: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsExtractedDocument {
+    pub path: String,
+    pub mime_type: Option<String>,
+    pub extraction_method: String,
+    pub text: Option<String>,
+    pub char_count: usize,
+    pub truncated: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsExtractTextResult {
+    pub documents: Vec<FsExtractedDocument>,
+    pub total_chars_extracted: usize,
+    pub budget_exhausted: bool,
+}
+
 fn default_true() -> bool {
     true
 }

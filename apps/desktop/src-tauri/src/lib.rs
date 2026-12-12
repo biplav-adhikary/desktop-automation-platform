@@ -11,10 +11,15 @@ use crate::commands::backend_commands::{
     check_backend_health, get_backend_status, restart_backend,
 };
 use crate::commands::engine_commands::{get_engine_status, interrupt_control_lock};
+use crate::commands::model_commands::{
+    delete_model_config, delete_model_key, get_model_catalog, get_model_config, save_model_config,
+    test_model_connection,
+};
 use crate::commands::workflow_commands::{
     cancel_execution, decide_approval, get_execution, get_execution_events, get_execution_journal,
     get_execution_plan, get_suggested_folders, get_workflow, list_executions, list_workflows,
-    pause_execution, pick_directory, pick_file, resume_execution, start_execution, undo_execution,
+    open_file_in_default_app, pause_execution, pick_directory, pick_file, resume_execution,
+    reveal_in_file_manager, start_execution, undo_execution,
 };
 use crate::state::AppState;
 
@@ -46,7 +51,15 @@ pub fn run() {
             get_execution_journal,
             get_suggested_folders,
             pick_directory,
-            pick_file
+            pick_file,
+            reveal_in_file_manager,
+            open_file_in_default_app,
+            get_model_catalog,
+            get_model_config,
+            save_model_config,
+            delete_model_key,
+            delete_model_config,
+            test_model_connection
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use crate::contract::{
     AppDescriptor, CapabilityError, ElementFingerprint, ElementNode, ElementSelector, FsEntry,
-    FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult, FsRmdirResult,
-    FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest, InputTypeRequest,
-    PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact, WindowDescriptor,
+    FsExtractTextResult, FsHashedItem, FsInspectedItem, FsMetadata, FsMkdirResult, FsMoveResult,
+    FsRmdirResult, FsScanResult, InputClickRequest, InputHotkeyRequest, InputScrollRequest,
+    InputTypeRequest, PermissionsStatus, ScreenCaptureRequest, ScreenshotArtifact,
+    WindowDescriptor,
 };
 
 /// Result of resolving an element tree or selector query, pairing public nodes with fingerprints.
@@ -126,6 +127,15 @@ pub trait PlatformAdapter: Send + Sync {
         path: &Path,
         allowed_roots: &[PathBuf],
     ) -> Result<FsRmdirResult, CapabilityError>;
+
+    fn fs_extract_text(
+        &self,
+        paths: &[PathBuf],
+        max_chars_per_file: Option<usize>,
+        max_total_chars: Option<usize>,
+        max_file_bytes: Option<u64>,
+        enable_ocr: bool,
+    ) -> FsExtractTextResult;
 }
 
 pub fn default_platform_adapter() -> Arc<dyn PlatformAdapter> {

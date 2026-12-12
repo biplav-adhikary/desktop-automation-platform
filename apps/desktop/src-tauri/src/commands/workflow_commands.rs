@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
+
+use native_interaction::scope::{canonicalize_allowed_roots, resolve_existing_scoped_path};
 
 use reqwest::Method;
 use serde::Serialize;
@@ -266,6 +269,157 @@ pub async fn pick_file(initial_path: Option<String>) -> Result<Option<String>, S
     }
 }
 
+const BLOCKED_OPEN_EXTENSIONS: &[&str] = &[
+    "app", "sh", "bash", "zsh", "command", "dmg", "pkg", "mpkg", "exe", "msi", "bat", "cmd", "ps1",
+    "vbs", "jar", "scpt", "workflow", "action", "tool", "bin",
+];
+
+/// Reveals a verified file inside the OS file manager (Finder / Explorer / Files).
+///
+/// Security boundary: fetches the execution's approved `scope.allowedPaths` from the local
+/// orchestrator and verifies the canonicalized target resides within those roots.
+#[tauri::command]
+pub async fn reveal_in_file_manager(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+    path: String,
+) -> Result<(), String> {
+    let target = resolve_execution_scoped_path(&state, &execution_id, &path).await?;
+    reveal_path_os(&target)
+}
+
+/// Opens a verified non-executable file in the user's default OS viewer.
+///
+/// Security boundary: enforces execution `scope.allowedPaths` canonicalization, requires a regular
+/// file, and rejects executable/script/installer extensions.
+#[tauri::command]
+pub async fn open_file_in_default_app(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+    path: String,
+) -> Result<(), String> {
+    let target = resolve_execution_scoped_path(&state, &execution_id, &path).await?;
+    validate_safe_open_target(&target)?;
+    open_path_os(&target)
+}
+
+async fn resolve_execution_scoped_path(
+    state: &Arc<AppState>,
+    execution_id: &str,
+    path: &str,
+) -> Result<PathBuf, String> {
+    let clean_id = validate_path_segment(execution_id, "executionId")?;
+    let execution = state
+        .backend
+        .relay_request(Method::GET, &format!("/api/v1/executions/{clean_id}"), None)
+        .await?;
+
+    let allowed_paths: Vec<String> = execution
+        .get("scope")
+        .and_then(|s| s.get("allowedPaths"))
+        .and_then(|p| p.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let roots = canonicalize_allowed_roots(&allowed_paths).map_err(|err| err.message)?;
+    resolve_existing_scoped_path(path, &roots).map_err(|err| err.message)
+}
+
+fn validate_safe_open_target(path: &Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("Only regular files may be opened directly.".to_string());
+    }
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        let ext_lower = ext.to_ascii_lowercase();
+        if BLOCKED_OPEN_EXTENSIONS.contains(&ext_lower.as_str()) {
+            return Err(format!(
+                "Refusing to directly open potentially executable '.{ext_lower}' file. Use Reveal instead."
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn reveal_path_os(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .status()
+            .map_err(|err| format!("Failed to launch Finder: {err}"))?;
+        if !status.success() {
+            return Err("Finder failed to reveal the requested file.".to_string());
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let arg = format!("/select,{}", path.display());
+        let status = Command::new("explorer")
+            .arg(arg)
+            .status()
+            .map_err(|err| format!("Failed to launch Explorer: {err}"))?;
+        if !status.success() {
+            return Err("Explorer failed to reveal the requested file.".to_string());
+        }
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let parent = path.parent().unwrap_or(path);
+        let status = Command::new("xdg-open")
+            .arg(parent)
+            .status()
+            .map_err(|err| format!("Failed to open file manager: {err}"))?;
+        if !status.success() {
+            return Err("File manager failed to open containing folder.".to_string());
+        }
+        Ok(())
+    }
+}
+
+fn open_path_os(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("open")
+            .arg(path)
+            .status()
+            .map_err(|err| format!("Failed to open file: {err}"))?;
+        if !status.success() {
+            return Err("macOS failed to open the requested file.".to_string());
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let status = Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(path)
+            .status()
+            .map_err(|err| format!("Failed to open file: {err}"))?;
+        if !status.success() {
+            return Err("Windows failed to open the requested file.".to_string());
+        }
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let status = Command::new("xdg-open")
+            .arg(path)
+            .status()
+            .map_err(|err| format!("Failed to open file: {err}"))?;
+        if !status.success() {
+            return Err("System failed to open the requested file.".to_string());
+        }
+        Ok(())
+    }
+}
+
 fn resolve_home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -365,6 +519,25 @@ mod tests {
         assert!(Path::new(&canonical_dir).is_dir());
         assert!(Path::new(&canonical_file).is_file());
         assert!(canonicalize_selected_path(&missing_child).is_err());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn safe_open_rejects_executable_and_script_extensions() {
+        let temp_dir = std::env::temp_dir().join(format!("dap-open-test-{}", std::process::id()));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let pdf = temp_dir.join("policy.pdf");
+        let sh = temp_dir.join("install.sh");
+        let dmg = temp_dir.join("setup.dmg");
+        std::fs::write(&pdf, b"pdf").unwrap();
+        std::fs::write(&sh, b"#!/bin/sh").unwrap();
+        std::fs::write(&dmg, b"dmg").unwrap();
+
+        assert!(validate_safe_open_target(&pdf).is_ok());
+        assert!(validate_safe_open_target(&sh).is_err());
+        assert!(validate_safe_open_target(&dmg).is_err());
+        assert!(validate_safe_open_target(&temp_dir).is_err());
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
