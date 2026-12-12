@@ -219,6 +219,7 @@ async fn resolve_secret_handler(
                 CapabilityErrorCode::UnsafeTargetRejected | CapabilityErrorCode::InvalidRequest => {
                     StatusCode::BAD_REQUEST
                 }
+                CapabilityErrorCode::PermissionDenied => StatusCode::FORBIDDEN,
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
             };
             (status, Json(err)).into_response()
@@ -262,6 +263,7 @@ async fn secret_status_handler(
                 CapabilityErrorCode::UnsafeTargetRejected | CapabilityErrorCode::InvalidRequest => {
                     StatusCode::BAD_REQUEST
                 }
+                CapabilityErrorCode::PermissionDenied => StatusCode::FORBIDDEN,
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
             };
             (status, Json(err)).into_response()

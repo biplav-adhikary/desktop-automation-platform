@@ -116,6 +116,22 @@ public class ModelProviderConfigRepository {
                 .update();
     }
 
+    public void updateSecretRef(
+            String profileId, String providerId, String secretRef, Instant now) {
+        jdbcClient
+                .sql(
+                        """
+                        UPDATE model_provider_configs
+                        SET secret_ref = :secretRef, updated_at = :updatedAt
+                        WHERE profile_id = :profileId AND provider_id = :providerId
+                        """)
+                .param("profileId", profileId)
+                .param("providerId", providerId)
+                .param("secretRef", secretRef)
+                .param("updatedAt", now.toString())
+                .update();
+    }
+
     public boolean deleteByProfileAndProvider(String profileId, String providerId) {
         int rows =
                 jdbcClient

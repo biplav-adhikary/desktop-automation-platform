@@ -1,11 +1,4 @@
 import { Monitor, Moon, RotateCcw, Sun } from "lucide-react";
-import type {
-  ModelConfigResponse,
-  ModelConnectionTestResult,
-  ProviderDescriptor,
-  SaveModelConfigPayload,
-  TestModelConnectionPayload,
-} from "@/api/modelClient";
 import { Button } from "@/components/ui/button";
 import type { ThemePreference } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
@@ -15,23 +8,8 @@ import { ModelProviderSection } from "./ModelProviderSection";
 export interface SettingsViewProps {
   theme: ThemePreference;
   platformHint?: string | null;
-  modelCatalog: ProviderDescriptor[];
-  modelConfig: ModelConfigResponse | null;
-  modelLoading: boolean;
-  modelSaving: boolean;
-  modelDeletingKey: boolean;
-  modelTesting: boolean;
-  modelSaveError: string | null;
-  modelTestResult: ModelConnectionTestResult | null;
-  modelTestError: string | null;
   onChangeTheme: (theme: ThemePreference) => void;
   onReplayOnboarding: () => void;
-  onSaveModelConfig: (
-    payload: SaveModelConfigPayload,
-    onSuccess?: () => void,
-  ) => void;
-  onDeleteModelKey: (providerId: string) => void;
-  onTestModelConnection: (payload: TestModelConnectionPayload) => void;
 }
 
 const THEME_OPTIONS: Array<{
@@ -47,20 +25,8 @@ const THEME_OPTIONS: Array<{
 export function SettingsView({
   theme,
   platformHint,
-  modelCatalog,
-  modelConfig,
-  modelLoading,
-  modelSaving,
-  modelDeletingKey,
-  modelTesting,
-  modelSaveError,
-  modelTestResult,
-  modelTestError,
   onChangeTheme,
   onReplayOnboarding,
-  onSaveModelConfig,
-  onDeleteModelKey,
-  onTestModelConnection,
 }: SettingsViewProps) {
   const platform = getPlatformInfo(platformHint);
 
@@ -75,22 +41,8 @@ export function SettingsView({
         </p>
       </header>
 
-      {/* AI Model Providers & OS Keychain */}
-      <ModelProviderSection
-        catalog={modelCatalog}
-        config={modelConfig}
-        loading={modelLoading}
-        saving={modelSaving}
-        deletingKey={modelDeletingKey}
-        testing={modelTesting}
-        saveError={modelSaveError}
-        testResult={modelTestResult}
-        testError={modelTestError}
-        platformHint={platformHint}
-        onSave={onSaveModelConfig}
-        onDeleteKey={onDeleteModelKey}
-        onTestConnection={onTestModelConnection}
-      />
+      {/* AI Model Providers & OS Keychain (state supplied via ModelConfigProvider) */}
+      <ModelProviderSection platformHint={platformHint} />
 
       {/* General & Appearance */}
       <section className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">

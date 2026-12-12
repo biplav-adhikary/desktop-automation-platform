@@ -1,5 +1,9 @@
 package com.desktopautomation.orchestrator.platform.aot;
 
+import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanConversationTurn;
+import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanDiffSummary;
+import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanRefinementResponse;
+import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.RedactionResult;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.ConfidenceLevel;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.FileTag;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.OrganizationAction;
@@ -13,6 +17,7 @@ import com.desktopautomation.orchestrator.engine.domain.ExecutionStrategySelecto
 import com.desktopautomation.orchestrator.engine.domain.InteractionConstraints;
 import com.desktopautomation.orchestrator.execution.api.ApprovalDecisionRequest;
 import com.desktopautomation.orchestrator.execution.api.ExecutionResponse;
+import com.desktopautomation.orchestrator.execution.api.RefinePlanRequest;
 import com.desktopautomation.orchestrator.execution.api.StartExecutionRequest;
 import com.desktopautomation.orchestrator.execution.domain.ApprovalDecision;
 import com.desktopautomation.orchestrator.execution.domain.ApprovalStatus;
@@ -23,7 +28,10 @@ import com.desktopautomation.orchestrator.execution.persistence.ExecutionApprova
 import com.desktopautomation.orchestrator.execution.persistence.ExecutionEventRecord;
 import com.desktopautomation.orchestrator.execution.persistence.ExecutionRecord;
 import com.desktopautomation.orchestrator.health.HealthStatusResponse;
+import com.desktopautomation.orchestrator.llm.api.DeleteApiKeyResponse;
 import com.desktopautomation.orchestrator.llm.api.ModelConfigResponse;
+import com.desktopautomation.orchestrator.llm.api.RegisterApiKeyRequest;
+import com.desktopautomation.orchestrator.llm.api.RenameApiKeyRequest;
 import com.desktopautomation.orchestrator.llm.api.SaveModelConfigRequest;
 import com.desktopautomation.orchestrator.llm.api.TestModelConnectionRequest;
 import com.desktopautomation.orchestrator.llm.domain.ModelCapability;
@@ -35,6 +43,7 @@ import com.desktopautomation.orchestrator.llm.domain.ModelRequest;
 import com.desktopautomation.orchestrator.llm.domain.ModelResponse;
 import com.desktopautomation.orchestrator.llm.domain.ModelTier;
 import com.desktopautomation.orchestrator.llm.domain.ProviderDescriptor;
+import com.desktopautomation.orchestrator.llm.persistence.ModelApiKeyRecord;
 import com.desktopautomation.orchestrator.llm.persistence.ModelProviderConfigRecord;
 import com.desktopautomation.orchestrator.platform.nativeclient.CapabilityDescriptor;
 import com.desktopautomation.orchestrator.platform.nativeclient.CapabilityError;
@@ -85,8 +94,11 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         ExecutionStrategySelector.OsPermissionSnapshot.class,
         InteractionConstraints.class,
         HealthStatusResponse.class,
+        DeleteApiKeyResponse.class,
+        ModelApiKeyRecord.class,
         ModelCapability.class,
         ModelConfigResponse.class,
+        ModelConfigResponse.ApiKeySummary.class,
         ModelConfigResponse.ConfiguredProviderSummary.class,
         ModelConnectionTestResult.class,
         ModelDescriptor.class,
@@ -97,6 +109,8 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         ModelResponse.class,
         ModelTier.class,
         ProviderDescriptor.class,
+        RegisterApiKeyRequest.class,
+        RenameApiKeyRequest.class,
         SaveModelConfigRequest.class,
         TestModelConnectionRequest.class,
         CapabilityDescriptor.class,
@@ -109,6 +123,10 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         InvocationScope.class,
         ResponseStatus.class,
         ConfidenceLevel.class,
+        PlanConversationTurn.class,
+        PlanDiffSummary.class,
+        PlanRefinementResponse.class,
+        RedactionResult.class,
         FileTag.class,
         OrganizationAction.class,
         OrganizationPlan.class,
@@ -125,6 +143,7 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         ExecutionResponse.class,
         ExecutionState.class,
         JournalEntryStatus.class,
+        RefinePlanRequest.class,
         StartExecutionRequest.class,
         WorkflowSummaryResponse.class,
         ConditionExpression.class,

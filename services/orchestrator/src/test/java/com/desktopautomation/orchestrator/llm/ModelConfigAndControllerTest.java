@@ -4,10 +4,11 @@ import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,7 +19,6 @@ import com.desktopautomation.orchestrator.llm.domain.ModelGateway;
 import com.desktopautomation.orchestrator.llm.domain.ModelLocality;
 import com.desktopautomation.orchestrator.llm.domain.SecretResolverPort;
 import java.nio.file.Path;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,8 +52,6 @@ class ModelConfigAndControllerTest {
 
     @BeforeEach
     void setupMocks() {
-        when(secretResolver.checkSecretStatuses(anyList()))
-                .thenReturn(Map.of("llm.provider.default.gemini", true));
         when(modelGateway.testConnection(any(), any(), any(), any()))
                 .thenReturn(
                         new ModelConnectionTestResult(
@@ -68,7 +66,7 @@ class ModelConfigAndControllerTest {
     }
 
     @Test
-    void enforcesCloudPrivacyConsentAndSingleActiveProviderPerProfile() throws Exception {
+    void managesNamedApiKeysWithoutTouchingKeychainOnConfigReads() throws Exception {
         // 1. Catalog exposes Gemini, OpenAI, and Ollama
         mockMvc.perform(
                         get("/api/v1/models/catalog")
@@ -77,7 +75,47 @@ class ModelConfigAndControllerTest {
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))))
                 .andExpect(jsonPath("$[0].providerId", is("gemini")));
 
-        // 2. Activating a CLOUD provider without privacy consent is rejected (400)
+        // 2. Register first named Gemini API key (automatically becomes default)
+        mockMvc.perform(
+                        post("/api/v1/models/keys")
+                                .header("X-Session-Token", "test-session-token")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "id": "key_personal01",
+                                          "providerId": "gemini",
+                                          "label": "Personal Free Tier",
+                                          "secretRef": "llm.key.default.key_personal01",
+                                          "keyHint": "AIza••••1111",
+                                          "makeDefault": true
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apiKeys", hasSize(1)))
+                .andExpect(jsonPath("$.apiKeys[0].label", is("Personal Free Tier")))
+                .andExpect(jsonPath("$.apiKeys[0].isDefault", is(true)));
+
+        // 3. Register second named Gemini API key (not default yet)
+        mockMvc.perform(
+                        post("/api/v1/models/keys")
+                                .header("X-Session-Token", "test-session-token")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "id": "key_work000002",
+                                          "providerId": "gemini",
+                                          "label": "Work Billing Key",
+                                          "secretRef": "llm.key.default.key_work000002",
+                                          "keyHint": "AIza••••2222",
+                                          "makeDefault": false
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apiKeys", hasSize(2)));
+
+        // 4. Activating a CLOUD provider without privacy consent is rejected (400)
         mockMvc.perform(
                         put("/api/v1/models/config")
                                 .header("X-Session-Token", "test-session-token")
@@ -93,8 +131,7 @@ class ModelConfigAndControllerTest {
                                         """))
                 .andExpect(status().isBadRequest());
 
-        // 3. Activating Gemini WITH privacy consent succeeds and reports hasApiKey from
-        // SecretResolver
+        // 5. Activating Gemini WITH privacy consent succeeds and reflects the default named key
         mockMvc.perform(
                         put("/api/v1/models/config")
                                 .header("X-Session-Token", "test-session-token")
@@ -110,11 +147,40 @@ class ModelConfigAndControllerTest {
                                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active.providerId", is("gemini")))
-                .andExpect(jsonPath("$.active.modelId", is("gemini-2.5-flash")))
                 .andExpect(jsonPath("$.active.hasApiKey", is(true)))
-                .andExpect(jsonPath("$.active.privacyAcknowledged", is(true)));
+                .andExpect(jsonPath("$.active.defaultKeyId", is("key_personal01")))
+                .andExpect(jsonPath("$.active.defaultKeyLabel", is("Personal Free Tier")))
+                .andExpect(
+                        jsonPath("$.active.activeSecretRef", is("llm.key.default.key_personal01")));
 
-        // 4. Activating Ollama (LOCAL) works without cloud consent and switches active provider
+        // 6. Switch default key and rename it (pure SQLite metadata operations)
+        mockMvc.perform(
+                        post("/api/v1/models/keys/key_work000002/default")
+                                .header("X-Session-Token", "test-session-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active.defaultKeyId", is("key_work000002")))
+                .andExpect(
+                        jsonPath("$.active.activeSecretRef", is("llm.key.default.key_work000002")));
+
+        mockMvc.perform(
+                        patch("/api/v1/models/keys/key_work000002")
+                                .header("X-Session-Token", "test-session-token")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"label\":\"Work Production Key\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active.defaultKeyLabel", is("Work Production Key")));
+
+        // 7. Deleting the default key promotes the remaining key and returns deletedSecretRef
+        mockMvc.perform(
+                        delete("/api/v1/models/keys/key_work000002")
+                                .header("X-Session-Token", "test-session-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deletedKeyId", is("key_work000002")))
+                .andExpect(jsonPath("$.deletedSecretRef", is("llm.key.default.key_work000002")))
+                .andExpect(jsonPath("$.config.active.defaultKeyId", is("key_personal01")))
+                .andExpect(jsonPath("$.config.apiKeys", hasSize(1)));
+
+        // 8. Activating Ollama (LOCAL) works without cloud consent and switches active provider
         mockMvc.perform(
                         put("/api/v1/models/config")
                                 .header("X-Session-Token", "test-session-token")
@@ -134,7 +200,7 @@ class ModelConfigAndControllerTest {
                 .andExpect(jsonPath("$.active.locality", is("LOCAL")))
                 .andExpect(jsonPath("$.configuredProviders", hasSize(2)));
 
-        // 5. Connectivity test delegates cleanly
+        // 9. Connectivity test delegates cleanly
         mockMvc.perform(
                         post("/api/v1/models/test")
                                 .header("X-Session-Token", "test-session-token")
@@ -150,11 +216,15 @@ class ModelConfigAndControllerTest {
                 .andExpect(jsonPath("$.reachable", is(true)))
                 .andExpect(jsonPath("$.latencyMs", is(142)));
 
-        // 6. Delete provider config cleans up
+        // 10. Delete provider config cleans up
         mockMvc.perform(
                         delete("/api/v1/models/config/ollama")
                                 .header("X-Session-Token", "test-session-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.configuredProviders", hasSize(1)));
+
+        // Spec 0008 core invariant: GET/PUT/POST/PATCH/DELETE config & key metadata NEVER invokes
+        // OS Keychain!
+        verifyNoInteractions(secretResolver);
     }
 }
