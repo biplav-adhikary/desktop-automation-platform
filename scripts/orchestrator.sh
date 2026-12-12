@@ -12,6 +12,24 @@ case "$ACTION" in
   build)
     ./mvnw package -DskipTests
     ;;
+  build-native)
+    if [[ -z "${GRAALVM_HOME:-}" ]]; then
+      if [[ -x "/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home/bin/native-image" ]]; then
+        export GRAALVM_HOME="/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home"
+      elif [[ -x "/usr/local/opt/graalvm/libexec/graalvm.jdk/Contents/Home/bin/native-image" ]]; then
+        export GRAALVM_HOME="/usr/local/opt/graalvm/libexec/graalvm.jdk/Contents/Home"
+      fi
+    fi
+    if [[ -n "${GRAALVM_HOME:-}" && -x "$GRAALVM_HOME/bin/native-image" ]]; then
+      export JAVA_HOME="$GRAALVM_HOME"
+      export PATH="$GRAALVM_HOME/bin:$PATH"
+    fi
+    if ! command -v native-image >/dev/null 2>&1; then
+      echo "GraalVM native-image not found. Set GRAALVM_HOME or install GraalVM CE (e.g. 'brew install graalvm')." >&2
+      exit 1
+    fi
+    ./mvnw -Pnative native:compile -DskipTests
+    ;;
   test)
     ./mvnw test
     ;;
@@ -30,7 +48,7 @@ case "$ACTION" in
     ./mvnw spotless:check
     ;;
   *)
-    echo "Usage: $0 {build|test|run|format|format:check}" >&2
+    echo "Usage: $0 {build|build-native|test|run|format|format:check}" >&2
     exit 1
     ;;
 esac

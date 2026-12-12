@@ -8,8 +8,8 @@ use tokio::sync::Mutex;
 
 use crate::features::backend::client::OrchestratorHttpClient;
 use crate::features::backend::config::{
-    allocate_loopback_port, generate_session_token, resolve_java_binary, resolve_orchestrator_jar,
-    validate_loopback_dev_url,
+    allocate_loopback_port, generate_session_token, resolve_orchestrator_launch_target,
+    validate_loopback_dev_url, OrchestratorLaunchTarget,
 };
 use crate::features::backend::models::{
     BackendLifecycleState, BackendStatusSnapshot, NativeServerEndpoint,
@@ -248,14 +248,25 @@ impl BackendLifecycleService {
     ) -> Result<BackendStatusSnapshot, String> {
         let port = allocate_loopback_port()?;
         let session_token = generate_session_token()?;
-        let jar_path = resolve_orchestrator_jar(app)?;
-        let java_bin = resolve_java_binary();
+        let launch_target = resolve_orchestrator_launch_target(app)?;
 
-        let mut command = Command::new(&java_bin);
+        let (mut command, launch_description) = match &launch_target {
+            OrchestratorLaunchTarget::NativeBinary(bin_path) => (
+                Command::new(bin_path),
+                format!("native binary '{}'", bin_path.display()),
+            ),
+            OrchestratorLaunchTarget::JvmJar { java, jar } => {
+                let mut cmd = Command::new(java);
+                cmd.arg("-jar").arg(jar);
+                (
+                    cmd,
+                    format!("JVM '{}' with '{}'", java.display(), jar.display()),
+                )
+            }
+        };
+
+        // Secrets and ports are passed via environment variables, never CLI arguments.
         command
-            .arg("-jar")
-            .arg(&jar_path)
-            // Secrets and ports are passed via environment variables, never CLI arguments.
             .env("SERVER_ADDRESS", "127.0.0.1")
             .env("SERVER_PORT", port.to_string())
             .env("ORCHESTRATOR_SESSION_TOKEN", &session_token)
@@ -274,12 +285,7 @@ impl BackendLifecycleService {
             .kill_on_drop(true);
 
         let child = command.spawn().map_err(|err| {
-            format!(
-                "Failed to launch orchestrator backend using '{}' and '{}': {}",
-                java_bin.display(),
-                jar_path.display(),
-                err
-            )
+            format!("Failed to launch orchestrator backend using {launch_description}: {err}")
         })?;
 
         let mut state = self.state.lock().await;
