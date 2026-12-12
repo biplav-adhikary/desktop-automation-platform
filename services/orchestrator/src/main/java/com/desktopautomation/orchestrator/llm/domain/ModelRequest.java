@@ -14,7 +14,7 @@ public record ModelRequest(
     public ModelRequest {
         outputSchema = outputSchema == null ? Map.of() : Map.copyOf(outputSchema);
         temperature = Math.max(0.0, Math.min(2.0, temperature));
-        maxOutputTokens = maxOutputTokens <= 0 ? 2048 : Math.min(maxOutputTokens, 8192);
-        timeoutSeconds = timeoutSeconds <= 0 ? 45 : Math.min(timeoutSeconds, 120);
+        maxOutputTokens = maxOutputTokens <= 0 ? 2048 : Math.min(maxOutputTokens, 32768);
+        timeoutSeconds = timeoutSeconds <= 0 ? 90 : Math.min(timeoutSeconds, 180);
     }
 }

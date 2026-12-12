@@ -22,6 +22,7 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.model.output.FinishReason;
 import dev.langchain4j.model.output.TokenUsage;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -45,21 +47,25 @@ import tools.jackson.databind.ObjectMapper;
 public class LangChain4jModelGateway implements ModelGateway {
 
     private static final Logger log = LoggerFactory.getLogger(LangChain4jModelGateway.class);
+    private static final int MAX_DEV_LOG_CHARS = 4_000;
 
     private final ModelCatalog catalog;
     private final ModelConfigService configService;
     private final SecretResolverPort secretResolver;
     private final ObjectMapper objectMapper;
+    private final boolean logPrompts;
 
     public LangChain4jModelGateway(
             ModelCatalog catalog,
             ModelConfigService configService,
             SecretResolverPort secretResolver,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${orchestrator.llm.log-prompts:false}") boolean logPrompts) {
         this.catalog = catalog;
         this.configService = configService;
         this.secretResolver = secretResolver;
         this.objectMapper = objectMapper;
+        this.logPrompts = logPrompts;
     }
 
     @Override
@@ -97,7 +103,13 @@ public class LangChain4jModelGateway implements ModelGateway {
                             + " Providers.");
         }
 
-        String apiKey = resolveApiKeyIfRequired(provider, config.secretRef());
+        String effectiveSecretRef =
+                provider.requiresApiKey()
+                        ? configService
+                                .resolveEffectiveSecretRef(profileId, config.providerId())
+                                .orElse(config.secretRef())
+                        : null;
+        String apiKey = resolveApiKeyIfRequired(provider, effectiveSecretRef);
         ChatModel chatModel =
                 buildChatModel(
                         provider,
@@ -115,7 +127,16 @@ public class LangChain4jModelGateway implements ModelGateway {
         messages.add(UserMessage.from(request.userPrompt()));
 
         long started = System.nanoTime();
-        ChatResponse response = invokeWithRateLimitHandling(chatModel, messages, provider, true);
+        logDevRequest(provider, config.modelId(), request);
+
+        ChatResponse response;
+        try {
+            response = invokeWithRateLimitHandling(chatModel, messages, provider, true);
+        } catch (ModelGatewayException ex) {
+            long failedMs = (System.nanoTime() - started) / 1_000_000L;
+            logDevError(provider, config.modelId(), failedMs, ex);
+            throw ex;
+        }
         String rawText =
                 response.aiMessage() == null || response.aiMessage().text() == null
                         ? ""
@@ -123,6 +144,30 @@ public class LangChain4jModelGateway implements ModelGateway {
 
         Map<String, Object> parsed = tryParseJsonObject(rawText);
         if (parsed == null) {
+            boolean truncatedByLength = response.finishReason() == FinishReason.LENGTH;
+            if (logPrompts) {
+                log.warn(
+                        "[LLM DEV] Initial response was not valid JSON (finishReason={}, chars={}).\n"
+                                + "Raw output:\n{}",
+                        response.finishReason(),
+                        rawText.length(),
+                        truncateForDevLog(rawText));
+            }
+            if (truncatedByLength) {
+                ModelGatewayException truncatedEx =
+                        new ModelGatewayException(
+                                ModelErrorCode.MODEL_INVALID_OUTPUT,
+                                "The model's JSON response was truncated at the output token limit.",
+                                true,
+                                "Switch to a fast low-thinking model such as gemini-3.5-flash-lite"
+                                        + " in Settings, or organize a smaller subfolder.");
+                logDevError(
+                        provider,
+                        config.modelId(),
+                        (System.nanoTime() - started) / 1_000_000L,
+                        truncatedEx);
+                throw truncatedEx;
+            }
             // Bounded single repair attempt when model emits non-JSON prose or malformed JSON.
             List<ChatMessage> repairMessages = new ArrayList<>(messages);
             repairMessages.add(
@@ -130,7 +175,13 @@ public class LangChain4jModelGateway implements ModelGateway {
                             "Your previous response was not valid JSON. Return ONLY a single valid"
                                     + " JSON object matching the requested schema, with no markdown"
                                     + " fences or extra commentary."));
-            response = invokeWithRateLimitHandling(chatModel, repairMessages, provider, false);
+            try {
+                response = invokeWithRateLimitHandling(chatModel, repairMessages, provider, false);
+            } catch (ModelGatewayException ex) {
+                long failedMs = (System.nanoTime() - started) / 1_000_000L;
+                logDevError(provider, config.modelId(), failedMs, ex);
+                throw ex;
+            }
             rawText =
                     response.aiMessage() == null || response.aiMessage().text() == null
                             ? ""
@@ -139,12 +190,19 @@ public class LangChain4jModelGateway implements ModelGateway {
         }
 
         if (parsed == null) {
-            throw new ModelGatewayException(
-                    ModelErrorCode.MODEL_INVALID_OUTPUT,
-                    "The model returned an invalid structured JSON response.",
-                    true,
-                    "Retry the workflow or switch to a recommended model with strong structured"
-                            + " output support.");
+            ModelGatewayException invalidEx =
+                    new ModelGatewayException(
+                            ModelErrorCode.MODEL_INVALID_OUTPUT,
+                            "The model returned an invalid structured JSON response.",
+                            true,
+                            "Retry the workflow or switch to a recommended model with strong"
+                                    + " structured output support.");
+            logDevError(
+                    provider,
+                    config.modelId(),
+                    (System.nanoTime() - started) / 1_000_000L,
+                    invalidEx);
+            throw invalidEx;
         }
 
         long latencyMs = (System.nanoTime() - started) / 1_000_000L;
@@ -161,6 +219,8 @@ public class LangChain4jModelGateway implements ModelGateway {
                 latencyMs,
                 inputTokens,
                 outputTokens);
+        logDevResponse(
+                provider, config.modelId(), latencyMs, inputTokens, outputTokens, parsed, rawText);
 
         return new ModelResponse(
                 provider.providerId(),
@@ -209,7 +269,8 @@ public class LangChain4jModelGateway implements ModelGateway {
                                 .orElse(provider.defaultBaseUrl());
         String secretRef =
                 provider.requiresApiKey()
-                        ? saved.map(ModelProviderConfigRecord::secretRef)
+                        ? configService
+                                .resolveEffectiveSecretRef(profileId, normalizedProvider)
                                 .orElse(
                                         ModelConfigService.canonicalSecretRef(
                                                 profileId, normalizedProvider))
@@ -283,6 +344,7 @@ public class LangChain4jModelGateway implements ModelGateway {
                             .temperature(temperature)
                             .maxOutputTokens(maxOutputTokens)
                             .timeout(timeout)
+                            .maxRetries(1)
                             .responseFormat(ResponseFormat.JSON)
                             .build();
             case ModelCatalog.PROVIDER_OPENAI -> {
@@ -335,12 +397,19 @@ public class LangChain4jModelGateway implements ModelGateway {
         } catch (RuntimeException ex) {
             ModelGatewayException mapped = mapProviderException(provider, ex);
             if (allowSingleBackoffRetry
-                    && mapped.errorCode() == ModelErrorCode.MODEL_RATE_LIMITED) {
+                    && (mapped.errorCode() == ModelErrorCode.MODEL_RATE_LIMITED
+                            || (mapped.errorCode() == ModelErrorCode.MODEL_UNAVAILABLE
+                                    && mapped.retryable()))) {
+                long backoffMs =
+                        mapped.errorCode() == ModelErrorCode.MODEL_UNAVAILABLE ? 2_500L : 2_000L;
                 log.warn(
-                        "Provider {} returned rate limit; backing off 2s before single retry.",
-                        provider.providerId());
+                        "Provider {} returned transient {} error; backing off {}ms before single"
+                                + " retry.",
+                        provider.providerId(),
+                        mapped.errorCode(),
+                        backoffMs);
                 try {
-                    Thread.sleep(2_000L);
+                    Thread.sleep(backoffMs);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     throw mapped;
@@ -368,7 +437,7 @@ public class LangChain4jModelGateway implements ModelGateway {
                     provider.displayName() + " rate limit or free-tier quota was reached.",
                     true,
                     "Wait a few seconds and retry, or switch to a higher-RPM model such as"
-                            + " gemini-2.5-flash-lite in Settings.",
+                            + " gemini-3.5-flash-lite in Settings.",
                     ex);
         }
         if (combined.contains("401")
@@ -456,5 +525,102 @@ public class LangChain4jModelGateway implements ModelGateway {
         String redacted =
                 msg.replaceAll("(?i)(AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,})", "[REDACTED]");
         return redacted.length() > 220 ? redacted.substring(0, 220) + "..." : redacted;
+    }
+
+    private void logDevRequest(ProviderDescriptor provider, String modelId, ModelRequest request) {
+        if (!logPrompts) {
+            return;
+        }
+        log.info(
+                """
+
+                ==================== [LLM REQUEST] ====================
+                Provider : {} ({}) · locality={}
+                Params   : temp={} · maxOutputTokens={} · timeout={}s
+                --- System Prompt ---
+                {}
+                --- User Prompt ---
+                {}
+                =======================================================\
+                """,
+                provider.providerId(),
+                modelId,
+                provider.locality(),
+                request.temperature(),
+                request.maxOutputTokens(),
+                request.timeoutSeconds(),
+                truncateForDevLog(request.systemPrompt()),
+                truncateForDevLog(request.userPrompt()));
+    }
+
+    private void logDevResponse(
+            ProviderDescriptor provider,
+            String modelId,
+            long latencyMs,
+            Integer inputTokens,
+            Integer outputTokens,
+            Map<String, Object> parsed,
+            String rawText) {
+        if (!logPrompts) {
+            return;
+        }
+        String pretty;
+        try {
+            pretty = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(parsed);
+        } catch (RuntimeException ex) {
+            pretty = rawText;
+        }
+        log.info(
+                """
+
+                ==================== [LLM RESPONSE] ===================
+                Provider : {} ({}) · latencyMs={} · tokens(in={}, out={})
+                {}
+                =======================================================\
+                """,
+                provider.providerId(),
+                modelId,
+                latencyMs,
+                inputTokens,
+                outputTokens,
+                truncateForDevLog(pretty));
+    }
+
+    private void logDevError(
+            ProviderDescriptor provider, String modelId, long latencyMs, ModelGatewayException ex) {
+        if (!logPrompts) {
+            return;
+        }
+        log.warn(
+                """
+
+                ===================== [LLM ERROR] =====================
+                Provider : {} ({}) · latencyMs={}
+                Code     : {}
+                Message  : {}
+                Hint     : {}
+                =======================================================\
+                """,
+                provider.providerId(),
+                modelId,
+                latencyMs,
+                ex.errorCode(),
+                ex.getMessage(),
+                ex.recoveryHint());
+    }
+
+    private static String truncateForDevLog(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "(empty)";
+        }
+        String sanitized =
+                raw.replaceAll("(?i)(AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,})", "[REDACTED]");
+        if (sanitized.length() <= MAX_DEV_LOG_CHARS) {
+            return sanitized;
+        }
+        return sanitized.substring(0, MAX_DEV_LOG_CHARS)
+                + "\n... [truncated "
+                + (sanitized.length() - MAX_DEV_LOG_CHARS)
+                + " chars]";
     }
 }

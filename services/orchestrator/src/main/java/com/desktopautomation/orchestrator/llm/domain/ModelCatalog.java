@@ -36,8 +36,8 @@ public class ModelCatalog {
                             List.of(
                                     new ModelDescriptor(
                                             PROVIDER_GEMINI,
-                                            "gemini-4-hydrogen",
-                                            "Gemini 4 Hydrogen",
+                                            "gemini-3.5-flash-lite",
+                                            "Gemini 3.5 Flash-Lite",
                                             Set.of(
                                                     ModelCapability.TEXT,
                                                     ModelCapability.STRUCTURED_OUTPUT,
@@ -47,7 +47,7 @@ public class ModelCatalog {
                                             1_000_000,
                                             ModelLocality.CLOUD,
                                             ModelTier.RECOMMENDED,
-                                            "Latest flagship Gemini 4 model (free tier / rate-limited)",
+                                            "Fastest free tier / minimal thinking / highest RPM",
                                             "Cloud API — disclosure consent required"),
                                     new ModelDescriptor(
                                             PROVIDER_GEMINI,
@@ -62,20 +62,22 @@ public class ModelCatalog {
                                             1_000_000,
                                             ModelLocality.CLOUD,
                                             ModelTier.RECOMMENDED,
-                                            "Free tier available (rate-limited)",
+                                            "Balanced workhorse (free tier / rate-limited)",
                                             "Cloud API — disclosure consent required"),
                                     new ModelDescriptor(
                                             PROVIDER_GEMINI,
-                                            "gemini-2.5-flash-lite",
-                                            "Gemini 2.5 Flash-Lite",
+                                            "gemini-4-hydrogen",
+                                            "Gemini 4 Hydrogen",
                                             Set.of(
                                                     ModelCapability.TEXT,
                                                     ModelCapability.STRUCTURED_OUTPUT,
+                                                    ModelCapability.VISION,
+                                                    ModelCapability.TOOL_CALLING,
                                                     ModelCapability.LONG_CONTEXT),
                                             1_000_000,
                                             ModelLocality.CLOUD,
-                                            ModelTier.RECOMMENDED,
-                                            "Free tier / highest RPM & lowest cost",
+                                            ModelTier.SUPPORTED,
+                                            "Flagship reasoning (preview — may see high-demand 503s)",
                                             "Cloud API — disclosure consent required"),
                                     new ModelDescriptor(
                                             PROVIDER_GEMINI,
