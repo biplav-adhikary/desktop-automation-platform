@@ -437,4 +437,55 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    #[tokio::test]
+    async fn rmdir_if_empty_ignores_os_metadata_files_but_protects_real_dotfiles() {
+        let base = std::env::temp_dir().join(format!(
+            "dap-rmdir-os-meta-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let ds_store_only = base.join("OnlyMetadata");
+        let with_env = base.join("HasUserDotfile");
+        std::fs::create_dir_all(&ds_store_only).unwrap();
+        std::fs::create_dir_all(&with_env).unwrap();
+
+        std::fs::write(ds_store_only.join(".DS_Store"), b"finder-meta").unwrap();
+        std::fs::write(ds_store_only.join("Thumbs.db"), b"explorer-meta").unwrap();
+        std::fs::write(with_env.join(".DS_Store"), b"finder-meta").unwrap();
+        std::fs::write(with_env.join(".env"), b"API_KEY=secret").unwrap();
+
+        let dispatcher = CapabilityDispatcher::with_adapter(Arc::new(MockPlatformAdapter::new()));
+
+        // Folder with only disposable OS metadata is cleanly removed.
+        let removed_resp = dispatcher
+            .invoke(fs_req(
+                "native.fs.rmdir_if_empty@1",
+                &base,
+                json!({ "path": ds_store_only }),
+            ))
+            .await;
+        assert_eq!(removed_resp.status, ResponseStatus::Ok);
+        assert_eq!(removed_resp.result.unwrap()["removed"], true);
+        assert!(!ds_store_only.exists());
+
+        // Folder containing .DS_Store + real user dotfile (.env) stays untouched.
+        let kept_resp = dispatcher
+            .invoke(fs_req(
+                "native.fs.rmdir_if_empty@1",
+                &base,
+                json!({ "path": with_env }),
+            ))
+            .await;
+        assert_eq!(kept_resp.status, ResponseStatus::Ok);
+        let kept_json = kept_resp.result.unwrap();
+        assert_eq!(kept_json["removed"], false);
+        assert_eq!(kept_json["skippedNonEmpty"], true);
+        assert!(with_env.join(".env").exists());
+        assert!(with_env.join(".DS_Store").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

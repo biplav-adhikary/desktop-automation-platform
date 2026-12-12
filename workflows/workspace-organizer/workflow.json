@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "name": "Smart Workspace Organizer",
   "description": "Tags files using filename patterns, magic bytes, local text headers, and file provenance, isolates exact SHA-256 duplicates, previews the new folder tree, and executes moves with conflict-safe rollback.",
-  "category": "file-management",
+  "category": "cleanup",
   "executionMode": "DETERMINISTIC",
   "connectivity": "OFFLINE_CAPABLE",
   "reversibility": "REVERSIBLE",
@@ -41,6 +41,14 @@
         "required": false,
         "defaultValue": false,
         "description": "Scan nested subfolders (up to depth 8) in addition to top-level files."
+      },
+      {
+        "name": "removeEmptyFolders",
+        "label": "Remove Empty Subfolders",
+        "type": "BOOLEAN",
+        "required": false,
+        "defaultValue": true,
+        "description": "Clean up empty subfolders left behind after moving files (ignores OS metadata like .DS_Store / Thumbs.db; fully reversible via Undo)."
       },
       {
         "name": "privateKeywords",
@@ -167,7 +175,8 @@
       "capabilityId": "runtime.organization.apply_plan@1",
       "arguments": {
         "plan": "{{steps.build_plan.result}}",
-        "overrides": "{{steps.approve_plan.overrides}}"
+        "overrides": "{{steps.approve_plan.overrides}}",
+        "removeEmptyFolders": "{{inputs.removeEmptyFolders}}"
       },
       "next": "verify_applied"
     },
