@@ -17,6 +17,7 @@ import type { PlanConversationTurn } from "@/api/workflowClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { AiErrorFallbackCard, isAiModelError } from "./AiErrorFallbackCard";
 
 export interface PlanRefinementChatProps {
   conversation: PlanConversationTurn[];
@@ -184,16 +185,31 @@ export function PlanRefinementChat({
         </div>
       )}
 
-      {/* Error Banner */}
-      {refineError && (
-        <div
-          role="alert"
-          className="mx-4 mt-2 flex items-start gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-[var(--text-primary)]"
-        >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" />
-          <span>{refineError}</span>
-        </div>
-      )}
+      {/* Error Banner — rich animated fallback on AI rate limits / 503s */}
+      {refineError &&
+        (isAiModelError({ message: refineError }) ? (
+          <div className="mx-4 mt-2">
+            <AiErrorFallbackCard
+              compact
+              error={{
+                code:
+                  refineError.toLowerCase().includes("429") ||
+                  refineError.toLowerCase().includes("rate limit")
+                    ? "MODEL_RATE_LIMITED"
+                    : "MODEL_UNAVAILABLE",
+                message: refineError,
+              }}
+            />
+          </div>
+        ) : (
+          <div
+            role="alert"
+            className="mx-4 mt-2 flex items-start gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-[var(--text-primary)]"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" />
+            <span>{refineError}</span>
+          </div>
+        ))}
 
       {/* Refinement Input Bar */}
       <form

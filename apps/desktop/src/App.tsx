@@ -320,6 +320,7 @@ export function App() {
             actionPending={executionActionPending}
             actionError={executionActionError}
             refiningPlan={refinePlanMutation.isPending}
+            retryingExecution={startExecutionMutation.isPending}
             refinePlanError={
               refinePlanMutation.error instanceof Error
                 ? refinePlanMutation.error.message
@@ -331,6 +332,15 @@ export function App() {
             onRefinePlan={(executionId, instruction) =>
               refinePlanMutation.mutate({ executionId, instruction })
             }
+            onRetryExecution={(failedRun) =>
+              startExecutionMutation.mutate({
+                workflowId: failedRun.workflowId,
+                inputs: failedRun.inputs,
+                grantedScope: failedRun.scope,
+                allowVisualControl: failedRun.allowVisualControl,
+              })
+            }
+            onOpenSettings={() => setActiveView("settings")}
             onDecideApproval={(executionId, approvalId, payload) =>
               decideApprovalMutation.mutate({
                 executionId,

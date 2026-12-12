@@ -437,7 +437,42 @@ public class LangChain4jModelGateway implements ModelGateway {
                     provider.displayName() + " rate limit or free-tier quota was reached.",
                     true,
                     "Wait a few seconds and retry, or switch to a higher-RPM model such as"
-                            + " gemini-3.5-flash-lite in Settings.",
+                            + " gemini-3.5-flash-lite.",
+                    ex);
+        }
+        if (combined.contains("503")
+                || combined.contains("high demand")
+                || combined.contains("overloaded")
+                || combined.contains("service unavailable")
+                || combined.contains("\"status\": \"unavailable\"")) {
+            return new ModelGatewayException(
+                    ModelErrorCode.MODEL_UNAVAILABLE,
+                    provider.displayName() + " is temporarily overloaded (503 high demand).",
+                    true,
+                    "Wait a few seconds and retry, or switch to a faster model such as"
+                            + " gemini-3.5-flash-lite or local Ollama.",
+                    ex);
+        }
+        if (combined.contains("404")
+                || combined.contains("no longer available")
+                || combined.contains("model not found")) {
+            return new ModelGatewayException(
+                    ModelErrorCode.MODEL_UNAVAILABLE,
+                    "The selected model is unavailable or deprecated on "
+                            + provider.displayName()
+                            + ".",
+                    false,
+                    "Switch to a supported model such as gemini-3.5-flash-lite or"
+                            + " gemini-2.5-flash.",
+                    ex);
+        }
+        if (combined.contains("timed out") || combined.contains("timeout")) {
+            return new ModelGatewayException(
+                    ModelErrorCode.MODEL_UNAVAILABLE,
+                    provider.displayName() + " request timed out before returning a response.",
+                    true,
+                    "Retry now or switch to a faster low-thinking model such as"
+                            + " gemini-3.5-flash-lite.",
                     ex);
         }
         if (combined.contains("401")
