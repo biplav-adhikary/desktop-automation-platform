@@ -3,6 +3,13 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+/// Resolved backend launch target: either a GraalVM AOT native binary or a JVM executable JAR.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OrchestratorLaunchTarget {
+    NativeBinary(PathBuf),
+    JvmJar { java: PathBuf, jar: PathBuf },
+}
+
 /// Allocates a free ephemeral port on loopback (`127.0.0.1`) so multiple launches never collide.
 pub fn allocate_loopback_port() -> Result<u16, String> {
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -64,6 +71,103 @@ pub fn resolve_java_binary() -> PathBuf {
     }
 
     PathBuf::from("java")
+}
+
+/// Resolves the orchestrator launch target, preferring a compiled native binary unless JVM mode
+/// is explicitly requested via `ORCHESTRATOR_PREFER_JVM=1` or `ORCHESTRATOR_JAR_PATH`.
+pub fn resolve_orchestrator_launch_target(
+    app: &AppHandle,
+) -> Result<OrchestratorLaunchTarget, String> {
+    if let Ok(explicit_bin) = std::env::var("ORCHESTRATOR_BIN_PATH") {
+        let path = PathBuf::from(&explicit_bin);
+        if is_executable_file(&path) {
+            return Ok(OrchestratorLaunchTarget::NativeBinary(path));
+        }
+        return Err(format!(
+            "ORCHESTRATOR_BIN_PATH does not point to an executable binary: {}",
+            path.display()
+        ));
+    }
+
+    let prefer_jvm = is_truthy_env("ORCHESTRATOR_PREFER_JVM")
+        || std::env::var("ORCHESTRATOR_JAR_PATH")
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+
+    if !prefer_jvm {
+        let resource_dir = app.path().resource_dir().ok();
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dev_target_dir = manifest_dir.join("../../../services/orchestrator/target");
+        if let Some(bin) = find_native_binary(resource_dir.as_deref(), &dev_target_dir) {
+            return Ok(OrchestratorLaunchTarget::NativeBinary(bin));
+        }
+    }
+
+    let jar = resolve_orchestrator_jar(app)?;
+    let java = resolve_java_binary();
+    Ok(OrchestratorLaunchTarget::JvmJar { java, jar })
+}
+
+fn native_binary_filename() -> &'static str {
+    if cfg!(windows) {
+        "orchestrator.exe"
+    } else {
+        "orchestrator"
+    }
+}
+
+fn find_native_binary(resource_dir: Option<&Path>, dev_target_dir: &Path) -> Option<PathBuf> {
+    let bin_name = native_binary_filename();
+    if let Some(dir) = resource_dir {
+        let bundled = dir.join(bin_name);
+        if is_executable_file(&bundled) {
+            return Some(bundled);
+        }
+    }
+
+    let dev_bin = dev_target_dir.join(bin_name);
+    if is_executable_file(&dev_bin) {
+        // Avoid silently launching a stale dev native binary after rebuilding the JVM JAR.
+        if let Some(dev_jar) = find_executable_jar_in(dev_target_dir) {
+            let bin_mtime = std::fs::metadata(&dev_bin).and_then(|m| m.modified()).ok();
+            let jar_mtime = std::fs::metadata(&dev_jar).and_then(|m| m.modified()).ok();
+            if let (Some(bm), Some(jm)) = (bin_mtime, jar_mtime) {
+                if jm > bm {
+                    return None;
+                }
+            }
+        }
+        return Some(dev_bin);
+    }
+
+    None
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn is_truthy_env(name: &str) -> bool {
+    std::env::var(name)
+        .map(|val| {
+            let normalized = val.trim().to_ascii_lowercase();
+            normalized == "1" || normalized == "true" || normalized == "yes"
+        })
+        .unwrap_or(false)
 }
 
 /// Locates the Spring Boot executable JAR from explicit env override, Tauri bundle resources,
@@ -147,5 +251,51 @@ mod tests {
         assert!(validate_loopback_dev_url("http://0.0.0.0:8080").is_err());
         assert!(validate_loopback_dev_url("http://example.com:8080").is_err());
         assert!(validate_loopback_dev_url("https://127.0.0.1:8080").is_err());
+    }
+
+    #[test]
+    fn prefers_bundled_native_binary_over_dev_target_and_ignores_non_executable() {
+        let temp_root =
+            std::env::temp_dir().join(format!("dap-backend-config-test-{}", std::process::id()));
+        let resource_dir = temp_root.join("resources");
+        let dev_dir = temp_root.join("target");
+        std::fs::create_dir_all(&resource_dir).expect("create resource_dir");
+        std::fs::create_dir_all(&dev_dir).expect("create dev_dir");
+
+        let dev_bin = dev_dir.join(native_binary_filename());
+        std::fs::write(&dev_bin, b"#!/bin/sh\n").expect("write dev bin");
+
+        // Non-executable file on unix should not be selected.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dev_bin, std::fs::Permissions::from_mode(0o644))
+                .expect("chmod 644");
+            assert_eq!(find_native_binary(Some(&resource_dir), &dev_dir), None);
+
+            std::fs::set_permissions(&dev_bin, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod 755");
+        }
+
+        assert_eq!(
+            find_native_binary(Some(&resource_dir), &dev_dir),
+            Some(dev_bin.clone())
+        );
+
+        let bundled_bin = resource_dir.join(native_binary_filename());
+        std::fs::write(&bundled_bin, b"#!/bin/sh\n").expect("write bundled bin");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&bundled_bin, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod 755");
+        }
+
+        assert_eq!(
+            find_native_binary(Some(&resource_dir), &dev_dir),
+            Some(bundled_bin)
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_root);
     }
 }
