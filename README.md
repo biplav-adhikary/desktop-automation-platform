@@ -1,89 +1,172 @@
+<div align="center">
+
 # Desktop Automation Platform
 
-Open-source, local-first desktop automation platform built with **Tauri 2**, **React + TypeScript**, **Rust**, and **Java + Spring Boot**.
+**Workflow-first, local-first desktop automation for macOS.**  
+*Pick a reusable workflow, describe the outcome you want, preview every change safely, and undo in one click.*
 
-> See [AGENTS.md](./AGENTS.md), [docs/development-guide.md](./docs/development-guide.md), [docs/product-vision.md](./docs/product-vision.md), [docs/high-level-architecture.md](./docs/high-level-architecture.md), and [docs/decisions/0001-local-backend-lifecycle-and-ipc.md](./docs/decisions/0001-local-backend-lifecycle-and-ipc.md).
+[![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8D8?logo=tauri&logoColor=white)](https://tauri.app/)
+[![Rust](https://img.shields.io/badge/Rust-Native_Layer-DEA584?logo=rust&logoColor=black)](https://www.rust-lang.org/)
+[![Spring Boot 4](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![GraalVM AOT](https://img.shields.io/badge/GraalVM-Native_Image-F29111?logo=openjdk&logoColor=white)](https://www.graalvm.org/)
+[![React 19](https://img.shields.io/badge/React-19_+_TypeScript-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![SQLite](https://img.shields.io/badge/SQLite-Local_WAL-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 
-## Repository Layout
+[User Guide](./docs/user-guide.md) · [Architecture](./docs/high-level-architecture.md) · [Developer & Packaging Guide](./docs/development-guide.md) · [Engineering Highlights](./docs/engineering-highlights.md) · [ADRs](./docs/decisions/)
 
-```text
-desktop-automation-platform/
-├── AGENTS.md
-├── apps/
-│   └── desktop/
-│       ├── src/                 # React + TypeScript UI
-│       └── src-tauri/           # Tauri 2 Rust host & backend lifecycle manager
-├── services/
-│   └── orchestrator/            # Spring Boot 4 backend (Maven Wrapper)
-├── docs/
-│   ├── product-vision.md
-│   ├── high-level-architecture.md
-│   └── decisions/
-├── scripts/                     # Build, dev, format, and test scripts
-├── package.json
-└── pnpm-workspace.yaml
+</div>
+
+---
+
+## Why This Exists
+
+Most AI desktop tools drop you into a blank chatbot or ask for blanket shell access. **Desktop Automation Platform** takes a different approach:
+
+- **Workflow-first, not chatbot-first** — Choose focused, reusable workflows (`Rule-Based` or `AI-Powered`), configure simple inputs, and review a clear execution plan before anything changes on disk.
+- **Local-first & privacy-hardened** — Run 100% offline with Rule-Based workflows or local **Ollama**, or use cloud models (**Google Gemini**, **OpenAI**) protected by an automatic **Local Privacy Shield** that anonymizes source code and sensitive keys/IDs before anything leaves your machine.
+- **Reversible by default** — Every file move, rename, and emptied-folder cleanup is recorded in a local SQLite action journal with **1-click Undo**.
+- **Native speed, tiny footprint** — Built with a **Tauri 2 + Rust** native host and a **GraalVM AOT** compiled Spring Boot orchestrator that starts in ~110 ms without requiring end users to install Java.
+
+---
+
+## Built-In Workflows
+
+| Workflow | Mode | Category | What It Does | Safety & Undo |
+| --- | --- | --- | --- | --- |
+| **Smart Workspace Organizer** | `Rule-Based` | `Cleanup` | Multi-signal file tagging (filename patterns, magic bytes, text headers, macOS download provenance), exact SHA-256 duplicate isolation, interactive preview tree, and bottom-up empty subfolder cleanup. | Preview + 1-click Undo · Zero LLM calls |
+| **AI Folder Organizer** | `AI-Powered` | `Cleanup` | Combines a local **Privacy Shield** (redacting code & sensitive keys/IDs) and custom ignore patterns with AI-designed folder trees, **conversational refinement** in preview, opt-in smart renaming, and deterministic execution. | Preview + Privacy Shield + 1-click Undo |
+| **AI Document & Screenshot Finder** | `AI-Powered` | `Documents` | Natural-language search across PDFs, Office docs, notes, and screenshots using on-device Apple Vision OCR + AI semantic ranking with deterministic citation verification. | Read-only · Verified file citations |
+| **Folder Audit** | `Rule-Based` | `Insights` | Fast scoped inspection and structured summary of folder contents, sizes, and file-type distribution with explicit confirmation. | Read-only · Scoped folder access |
+
+---
+
+## Architecture at a Glance
+
+Only the **Rust native execution layer** interacts with macOS APIs, Keychain, Touch ID, Accessibility, and the filesystem. The **Java/Spring Boot orchestrator** owns workflow state, AI reasoning, policy validation, and local SQLite persistence, communicating strictly over authenticated `127.0.0.1` loopback channels.
+
+```mermaid
+flowchart LR
+    subgraph Desktop["Desktop App (Tauri 2 + React 19)"]
+        UI["React + TypeScript UI<br/>(TanStack Query · Zustand · shadcn/ui)"]
+        Tauri["Tauri Rust Host<br/>(IPC Bridge · Process Lifecycle · Touch ID Vault)"]
+    end
+
+    subgraph Native["Native Execution Layer (Rust)"]
+        NativeSrv["Axum Loopback Server<br/>127.0.0.1:&lt;ephemeral&gt;<br/>X-Native-Token"]
+        Adapters["macOS Adapters<br/>FS · Vision OCR · AXUIElement ·<br/>LocalAuthentication · SecItem Keychain"]
+    end
+
+    subgraph Orchestrator["Orchestration Backend (Java 21 / GraalVM AOT)"]
+        API["Spring Boot 4 REST API<br/>127.0.0.1:&lt;ephemeral&gt;<br/>X-Session-Token"]
+        Runtime["Workflow Runtime · Policy Validator ·<br/>Privacy Shield · ModelGateway"]
+        DB[("Local SQLite (WAL)<br/>Flyway V1–V3")]
+    end
+
+    LLM["AI Providers<br/>Gemini · OpenAI · Local Ollama"]
+
+    UI <-->|"Typed Tauri IPC"| Tauri
+    Tauri <-->|"Loopback HTTP + X-Session-Token"| API
+    API <--> Runtime
+    Runtime <--> DB
+    Runtime <-->|"Loopback HTTP + X-Native-Token"| NativeSrv
+    NativeSrv <--> Adapters
+    Runtime -.->|"Structured JSON (Opt-in Consent)"| LLM
 ```
 
-## Prerequisites (macOS)
+### Three-Tier Desktop Execution Strategy
 
-- **Node.js** (v22+ recommended) and **pnpm** (`12.x`)
-- **Rust** (`rustc` / `cargo` via `rustup`)
-- **Java JDK 21+** (verified with Temurin 25 LTS at `/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home`)
+Every workflow declares required capabilities and interaction constraints; the runtime always chooses the least intrusive reliable mechanism:
+
+1. **Headless / Background** — Scoped filesystem operations, document parsing, on-device Vision OCR, and local compute (zero desktop interruption).
+2. **Accessibility-Based** — Window & UI element inspection via macOS `AXUIElement` without hijacking the physical pointer.
+3. **Visual / Interactive** — Screenshot observation + mouse/keyboard fallback gated behind an **Exclusive Desktop Control Lock** with TTL lease and an emergency **Interrupt** banner.
+
+---
+
+## Security & Privacy Model
+
+| Layer | Guarantee |
+| --- | --- |
+| **Loopback Isolation** | Both the Spring Boot orchestrator and Rust native server bind strictly to `127.0.0.1` on ephemeral ports — never `0.0.0.0`. |
+| **Per-Launch Auth Tokens** | 32-byte random `X-Session-Token` and `X-Native-Token` injected exclusively via process environment variables (never CLI args or React state). |
+| **Touch ID Biometric Vault** | Named API keys are stored in macOS Keychain (`Security.framework` `SecItem*`) and unlocked **lazily on workflow run** via `LocalAuthentication` (`LAContext` Touch ID / Apple Watch / password fallback), cached in Rust `zeroize::Zeroizing` memory only until app exit, manual Lock, or key deletion. |
+| **Local Privacy Shield** | Before AI organization, source code files and files containing API keys, secrets, or sensitive IDs are anonymized locally into safe placeholders and mapped back deterministically after AI responds. |
+| **Canonical Path Jail** | All filesystem capabilities canonicalize paths, block symlink escapes, reject sensitive OS bundles, and stay strictly inside user-approved directories. |
+| **Reversible Action Journal** | File moves, renames, and emptied-subfolder removals are persisted in SQLite with LIFO compensations for reliable 1-click Undo. |
+
+---
+
+## Verified Engineering Benchmarks
+
+Measured on Apple Silicon (macOS) — see [docs/engineering-highlights.md](./docs/engineering-highlights.md) for full details:
+
+| Metric | JVM Dev Mode | GraalVM AOT Native Mode |
+| --- | --- | --- |
+| **Orchestrator Cold Start** | ~1.4 s | **~110 ms** (~12x faster) |
+| **End-User JDK Requirement** | Requires JDK 21+ | **Zero** (self-contained binary) |
+| **Keychain Prompts on Boot** | 0 (SQLite metadata only) | **0** (lazy Touch ID on AI run) |
+| **Automated Test Suites** | 45 Java + 36 Rust + 30 Frontend tests | Full AOT verification (`process-aot`) |
+
+---
+
+## Quick Start (Development)
+
+### Prerequisites (macOS)
+- **Node.js** `22+` and **pnpm** `12.x`
+- **Rust** (`rustup` / `cargo`)
+- **Java JDK 21+** (for fast JVM dev builds; Maven Wrapper is bundled)
+- **GraalVM CE 25+** *(only required for AOT native builds & standalone `.app`/`.dmg` packaging: `brew install graalvm`)*
 - **Xcode Command Line Tools** (`xcode-select --install`)
 
-Maven is bundled via the Maven Wrapper (`services/orchestrator/mvnw`).
-
-## Setup
-
+### Run Locally
 ```bash
+# 1. Install workspace dependencies
 pnpm install
-```
 
-## Running in Development
-
-Start the full desktop application (builds the orchestrator JAR if needed, launches Tauri, spawns the Spring Boot backend on an ephemeral loopback port with a per-launch session token, and streams connection status to React):
-
-```bash
+# 2. Launch the full desktop app (fast JVM dev mode)
 pnpm dev
 ```
 
-### Independent Component Execution
+### Everyday & Packaging Commands
 
-Each stack remains independently buildable and runnable:
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Fast full-stack dev (rebuilds Spring Boot JAR + Vite + Tauri) |
+| `pnpm dev:native` | Full-stack dev backed by the GraalVM AOT native binary |
+| `pnpm dev:tauri` | Fast UI/Rust restart without rebuilding Java |
+| `pnpm build` | Full JVM build check (JAR + Vite bundle + Rust host) |
+| `pnpm build:native` | Full GraalVM AOT native build check |
+| `pnpm package:app` | Build standalone macOS `.app` bundle (bundled GraalVM `orchestrator` + `workflows/`) |
+| `pnpm package:native` | Build standalone macOS `.app` + `.dmg` installer |
+| `pnpm package:app:reuse` | Fast `.app` re-bundle reusing an already-compiled native `orchestrator` binary |
+| `pnpm package:dmg:reuse` | Fast `.dmg` re-bundle reusing an already-compiled native `orchestrator` binary |
+| `pnpm test` | Run all Java, Rust, Vitest, and ESLint checks |
+| `pnpm format` / `pnpm format:check` | Format or verify Java (Spotless), Rust (`rustfmt`), and TypeScript (Prettier) |
+| `pnpm db:inspect` / `pnpm db:dbeaver` | Inspect local SQLite database in terminal or open in DBeaver |
 
-- **Orchestrator backend only:**
-  ```bash
-  ./scripts/orchestrator.sh run
-  ```
-  Or attach Tauri to a separately running backend during development:
-  ```bash
-  ORCHESTRATOR_SESSION_TOKEN=dev-token ./scripts/orchestrator.sh run
-  ORCHESTRATOR_DEV_URL=http://127.0.0.1:8080 ORCHESTRATOR_SESSION_TOKEN=dev-token pnpm dev:tauri
-  ```
-- **Frontend UI preview only:**
-  ```bash
-  pnpm dev:desktop
-  ```
+---
 
-## Build, Test, Format, and Lint
+## Repository Map
 
-```bash
-# Build backend JAR, frontend bundle, and Rust host
-pnpm build
-
-# Run Java, Rust, and React/TypeScript test suites + ESLint
-pnpm test
-
-# Check formatting across Java, Rust, and TypeScript
-pnpm format:check
-
-# Auto-format Java, Rust, and TypeScript
-pnpm format
+```text
+desktop-automation-platform/
+├── apps/desktop/                 # Tauri 2 host (src-tauri/) + React 19 UI (src/)
+├── crates/native-interaction/    # Sole OS execution layer, Axum server, Touch ID vault, Vision OCR
+├── services/orchestrator/        # Spring Boot 4 / GraalVM AOT orchestrator (Structured Vertical Slices)
+├── workflows/                    # Declarative first-party JSON workflow packages
+├── scripts/                      # Dev, build, native packaging, formatting, test, and SQLite helpers
+├── docs/                         # User guide, architecture, ADRs, engineering highlights, learning notes
+└── specs/                        # Detailed feature specifications (0001–0008)
 ```
 
-## Security Model (Initial Foundation)
+---
 
-- The Spring Boot orchestrator binds strictly to `127.0.0.1`.
-- Tauri generates a 32-byte random per-launch `ORCHESTRATOR_SESSION_TOKEN` passed via environment variable.
-- Requests to `/api/**` validate loopback remote address, allowed origins, and `X-Session-Token` via `LocalBoundaryFilter`.
-- The React UI communicates with the backend via typed Tauri IPC commands (`get_backend_status`, `check_backend_health`, `restart_backend`) and events (`backend://status-changed`), keeping the session token inside Rust.
+## Documentation Index
+
+- **[User Guide](./docs/user-guide.md)** — Setup, AI provider & Touch ID key setup, workflow walkthroughs, Privacy Shield, and Undo.
+- **[High-Level Architecture](./docs/high-level-architecture.md)** — System boundaries, execution model, and persistence design.
+- **[Developer & Packaging Guide](./docs/development-guide.md)** — Stack commands, environment variables, native `.app`/`.dmg` packaging, and debugging tips.
+- **[Engineering Highlights](./docs/engineering-highlights.md)** — Recorded architectural trade-offs and verified performance benchmarks.
+- **[Architecture Decision Records](./docs/decisions/)** — ADR-0001 through ADR-0006.
+- **[Feature Specifications](./specs/README.md)** — Complete specs for every milestone.
+- **[Milestone Learning Notes](./docs/learning/README.md)** — Engineering retrospectives and problems solved along the way.
