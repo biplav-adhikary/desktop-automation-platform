@@ -115,7 +115,7 @@ export function ModelConfigProvider({
   const unlockSessionMutation = useUnlockCredentialSessionMutation();
   const lockSessionMutation = useLockCredentialSessionMutation();
 
-  const catalog = catalogQuery.data ?? [];
+  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const config = configQuery.data ?? null;
   const activeModel = config?.active ?? null;
   const sessionStatus = sessionStatusQuery.data ?? null;

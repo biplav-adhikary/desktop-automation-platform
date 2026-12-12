@@ -34,6 +34,7 @@ import {
   formatExecutionState,
   formatRelativeTime,
 } from "@/lib/format";
+import { AiErrorFallbackCard, isAiModelError } from "./AiErrorFallbackCard";
 import { ApprovalCard } from "./ApprovalCard";
 import { DocumentResultsView } from "./DocumentResultsView";
 import { ExecutionTimeline } from "./ExecutionTimeline";
@@ -171,8 +172,11 @@ export interface ActivityViewProps {
   actionError: string | null;
   refiningPlan?: boolean;
   refinePlanError?: string | null;
+  retryingExecution?: boolean;
   onSelectExecution: (executionId: string) => void;
   onRefinePlan?: (executionId: string, instruction: string) => void;
+  onRetryExecution?: (execution: ExecutionResponse) => void;
+  onOpenSettings?: () => void;
   onDecideApproval: (
     executionId: string,
     approvalId: string,
@@ -196,8 +200,11 @@ export function ActivityView({
   actionError,
   refiningPlan = false,
   refinePlanError = null,
+  retryingExecution = false,
   onSelectExecution,
   onRefinePlan,
+  onRetryExecution,
+  onOpenSettings,
   onDecideApproval,
   onPause,
   onResume,
@@ -738,25 +745,37 @@ export function ActivityView({
                     </div>
                   )}
 
-                  {/* Execution Failure Detail */}
-                  {activeExecution.error && (
-                    <div
-                      role="alert"
-                      className="space-y-1 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] p-4 text-xs"
-                    >
-                      <div className="font-semibold text-[var(--status-danger)]">
-                        {activeExecution.error.code ?? "Execution Error"}
-                      </div>
-                      <div className="text-[var(--text-primary)]">
-                        {activeExecution.error.message}
-                      </div>
-                      {activeExecution.error.recoveryHint && (
-                        <div className="text-[var(--text-secondary)]">
-                          Hint: {activeExecution.error.recoveryHint}
+                  {/* Execution Failure Detail — rich animated recovery for AI errors */}
+                  {activeExecution.error &&
+                    (isAiModelError(activeExecution.error) ? (
+                      <AiErrorFallbackCard
+                        error={activeExecution.error}
+                        retrying={retryingExecution}
+                        onRetry={
+                          onRetryExecution
+                            ? () => onRetryExecution(activeExecution)
+                            : undefined
+                        }
+                        onOpenSettings={onOpenSettings}
+                      />
+                    ) : (
+                      <div
+                        role="alert"
+                        className="space-y-1 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] p-4 text-xs"
+                      >
+                        <div className="font-semibold text-[var(--status-danger)]">
+                          {activeExecution.error.code ?? "Execution Error"}
                         </div>
-                      )}
-                    </div>
-                  )}
+                        <div className="text-[var(--text-primary)]">
+                          {activeExecution.error.message}
+                        </div>
+                        {activeExecution.error.recoveryHint && (
+                          <div className="text-[var(--text-secondary)]">
+                            Hint: {activeExecution.error.recoveryHint}
+                          </div>
+                        )}
+                      </div>
+                    ))}
 
                   {/* Pending Approval / Organization Plan Preview */}
                   {activeExecution.state === "AWAITING_APPROVAL" &&
