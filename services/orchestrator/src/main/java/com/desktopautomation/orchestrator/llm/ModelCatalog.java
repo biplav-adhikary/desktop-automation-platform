@@ -36,6 +36,21 @@ public class ModelCatalog {
                             List.of(
                                     new ModelDescriptor(
                                             PROVIDER_GEMINI,
+                                            "gemini-4-hydrogen",
+                                            "Gemini 4 Hydrogen",
+                                            Set.of(
+                                                    ModelCapability.TEXT,
+                                                    ModelCapability.STRUCTURED_OUTPUT,
+                                                    ModelCapability.VISION,
+                                                    ModelCapability.TOOL_CALLING,
+                                                    ModelCapability.LONG_CONTEXT),
+                                            1_000_000,
+                                            ModelLocality.CLOUD,
+                                            ModelTier.RECOMMENDED,
+                                            "Latest flagship Gemini 4 model (free tier / rate-limited)",
+                                            "Cloud API — disclosure consent required"),
+                                    new ModelDescriptor(
+                                            PROVIDER_GEMINI,
                                             "gemini-2.5-flash",
                                             "Gemini 2.5 Flash",
                                             Set.of(
