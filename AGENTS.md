@@ -171,7 +171,10 @@ If an implementation requires violating an invariant, document the reason and re
 - Do not expose privileged native operations directly to arbitrary frontend input.
 
 ### Java
-- Use clear package boundaries.
+- Organize `services/orchestrator` using **Structured Vertical Slices** (Domain -> Sub-domain Slice -> Technical Role):
+  - `platform/*` for cross-cutting non-API infrastructure (`web`, `security`, `persistence`, `profile`, `nativeclient`, `aot`).
+  - Feature slices (`health`, `engine`, `workflow`, `execution`, `llm`) split into `api/`, `domain/`, `persistence/`, `adapter/`, and `model/` once a slice grows past ~10 files (small slices like `health/` stay flat).
+  - `capabilities/*` for workflow-specific local capability handlers (`organizer`, `finder`, future `audit`), plugging into `execution` via `LocalCapabilityHandler` without reverse dependencies from core slices.
 - Keep business logic outside controllers.
 - Use dependency injection appropriately.
 - Validate external inputs.
@@ -179,7 +182,7 @@ If an implementation requires violating an invariant, document the reason and re
 - Handle exceptions consistently.
 - Avoid coupling workflow definitions to Spring-specific classes.
 - **Keep code GraalVM AOT native-image compatible:**
-  - Register every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `OrchestratorRuntimeHints` (`services/orchestrator/src/main/java/com/desktopautomation/orchestrator/aot/OrchestratorRuntimeHints.java`).
+  - Register every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `OrchestratorRuntimeHints` (`services/orchestrator/src/main/java/com/desktopautomation/orchestrator/platform/aot/OrchestratorRuntimeHints.java`).
   - Avoid runtime bytecode generation, dynamic classloading, reflection-heavy proxies, or unindexed classpath scanning where static wiring works.
   - Keep day-to-day development on fast JVM builds (`pnpm dev` / `pnpm build`), and validate GraalVM AOT native compilation (`pnpm build:orchestrator:native` / `pnpm build:native`) before releases or whenever adding dependencies/DTOs.
 

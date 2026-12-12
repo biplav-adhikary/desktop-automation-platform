@@ -2,11 +2,13 @@ package com.desktopautomation.orchestrator.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.desktopautomation.orchestrator.engine.ExecutionStrategySelector.CandidateCapability;
-import com.desktopautomation.orchestrator.engine.ExecutionStrategySelector.OsPermissionSnapshot;
-import com.desktopautomation.orchestrator.nativeclient.CapabilityDescriptor;
-import com.desktopautomation.orchestrator.nativeclient.EffectClass;
-import com.desktopautomation.orchestrator.nativeclient.ExecutionStrategy;
+import com.desktopautomation.orchestrator.engine.domain.ExecutionStrategySelector;
+import com.desktopautomation.orchestrator.engine.domain.ExecutionStrategySelector.CandidateCapability;
+import com.desktopautomation.orchestrator.engine.domain.ExecutionStrategySelector.OsPermissionSnapshot;
+import com.desktopautomation.orchestrator.engine.domain.InteractionConstraints;
+import com.desktopautomation.orchestrator.platform.nativeclient.CapabilityDescriptor;
+import com.desktopautomation.orchestrator.platform.nativeclient.EffectClass;
+import com.desktopautomation.orchestrator.platform.nativeclient.ExecutionStrategy;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
