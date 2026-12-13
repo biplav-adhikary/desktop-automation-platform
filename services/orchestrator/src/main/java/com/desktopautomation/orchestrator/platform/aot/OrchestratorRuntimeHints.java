@@ -4,6 +4,7 @@ import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanCon
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanDiffSummary;
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanRefinementResponse;
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.RedactionResult;
+import com.desktopautomation.orchestrator.capabilities.audit.model.FolderAuditReport;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.ConfidenceLevel;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.FileTag;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.OrganizationAction;
@@ -131,6 +132,22 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         PlanDiffSummary.class,
         PlanRefinementResponse.class,
         RedactionResult.class,
+        FolderAuditReport.class,
+        FolderAuditReport.AuditHealth.class,
+        FolderAuditReport.HealthDeduction.class,
+        FolderAuditReport.AuditSummary.class,
+        FolderAuditReport.CategoryBreakdownItem.class,
+        FolderAuditReport.LargestFileItem.class,
+        FolderAuditReport.SubfolderRollupItem.class,
+        FolderAuditReport.AgeBucketItem.class,
+        FolderAuditReport.DuplicateClusterItem.class,
+        FolderAuditReport.AuditFinding.class,
+        FolderAuditReport.VersionSprawlGroup.class,
+        FolderAuditReport.VersionSprawlFile.class,
+        FolderAuditReport.AuditRecommendation.class,
+        FolderAuditReport.AuditedFileItem.class,
+        FolderAuditReport.AiAuditBrief.class,
+        FolderAuditReport.VersionSprawlAdvice.class,
         FileTag.class,
         OrganizationAction.class,
         OrganizationPlan.class,

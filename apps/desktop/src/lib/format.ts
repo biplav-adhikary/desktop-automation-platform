@@ -120,6 +120,14 @@ export function formatOptionLabel(option: string): string {
       return "Balanced Nested (up to 2 levels)";
     case "NESTED_3":
       return "Deep Nested (up to 3 levels)";
+    case "30":
+      return "30 days (1 month)";
+    case "90":
+      return "90 days (3 months)";
+    case "180":
+      return "180 days (6 months)";
+    case "365":
+      return "365 days (1 year)";
     default:
       return option
         .split(/[_-]+/)
@@ -213,6 +221,9 @@ const CAPABILITY_FRIENDLY_NAMES: Record<string, string> = {
   "compute.document_finder.select_targets": "Select Searchable Documents",
   "compute.document_finder.prepare": "Pre-Score & Prepare Excerpts",
   "compute.document_finder.verify": "Verify Document Citations",
+  "compute.folder_audit.analyze": "Analyze Health Score & Hygiene",
+  "compute.folder_audit.prepare_ai": "Privacy Shield & Audit Digest",
+  "compute.folder_audit.verify_ai": "Verify AI Audit Citations",
   "model.structured_output": "AI Structured Reasoning",
 };
 

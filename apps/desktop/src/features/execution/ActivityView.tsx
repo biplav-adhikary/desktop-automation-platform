@@ -17,11 +17,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ActionJournalRecord,
+  AiAuditBrief,
   ApprovalDecisionPayload,
   DocumentSearchResult,
   ExecutionEventRecord,
   ExecutionResponse,
   ExecutionState,
+  FolderAuditReport,
   OrganizationPlan,
   WorkflowSummary,
 } from "@/api/workflowClient";
@@ -43,6 +45,59 @@ import {
   FolderAuditReportView,
 } from "./FolderAuditReportView";
 import { OrganizationPlanPreview } from "./OrganizationPlanPreview";
+
+function extractFolderAuditReport(
+  execution: ExecutionResponse | null,
+): FolderAuditReport | null {
+  if (!execution || execution.workflowId !== "folder-audit") return null;
+  const fromSummary = execution.summary?.folderAuditReport;
+  if (
+    fromSummary &&
+    typeof fromSummary === "object" &&
+    "reportId" in fromSummary &&
+    "health" in fromSummary
+  ) {
+    return fromSummary as FolderAuditReport;
+  }
+  // Also recover deterministic report from checkpoint if a subsequent optional AI step failed.
+  const steps = execution.checkpoint?.steps;
+  if (!steps || typeof steps !== "object") return null;
+  const analyzeStep = (steps as Record<string, unknown>).analyze_folder;
+  if (!analyzeStep || typeof analyzeStep !== "object") return null;
+  const result = (analyzeStep as Record<string, unknown>).result;
+  if (
+    result &&
+    typeof result === "object" &&
+    "reportId" in result &&
+    "health" in result
+  ) {
+    return result as FolderAuditReport;
+  }
+  return null;
+}
+
+function extractAiAuditBrief(
+  execution: ExecutionResponse | null,
+): AiAuditBrief | null {
+  if (!execution || execution.workflowId !== "folder-audit") return null;
+  const fromSummary = execution.summary?.aiAuditBrief;
+  if (
+    fromSummary &&
+    typeof fromSummary === "object" &&
+    "executiveSummary" in fromSummary
+  ) {
+    return fromSummary as AiAuditBrief;
+  }
+  const steps = execution.checkpoint?.steps;
+  if (!steps || typeof steps !== "object") return null;
+  const verifyStep = (steps as Record<string, unknown>).verify_ai_brief;
+  if (!verifyStep || typeof verifyStep !== "object") return null;
+  const result = (verifyStep as Record<string, unknown>).result;
+  if (result && typeof result === "object" && "executiveSummary" in result) {
+    return result as AiAuditBrief;
+  }
+  return null;
+}
 
 function extractFolderAuditEntries(
   execution: ExecutionResponse | null,
@@ -187,6 +242,10 @@ export interface ActivityViewProps {
   onCancel: (executionId: string) => void;
   onUndo: (executionId: string) => void;
   onGoToWorkflows: () => void;
+  onHandoffWorkflow?: (
+    workflowId: string,
+    prefillInputs?: Record<string, unknown>,
+  ) => void;
 }
 
 export function ActivityView({
@@ -211,6 +270,7 @@ export function ActivityView({
   onCancel,
   onUndo,
   onGoToWorkflows,
+  onHandoffWorkflow,
 }: ActivityViewProps) {
   const [filter, setFilter] = useState<RunFilter>("ALL");
   const [layoutMode, setLayoutMode] = useState<ActivityLayoutMode>("split");
@@ -332,7 +392,11 @@ export function ActivityView({
     activeExecution?.summary,
   );
   const dryRunPlan = extractCheckpointPlan(activeExecution);
-  const folderAuditEntries = extractFolderAuditEntries(activeExecution);
+  const folderAuditReport = extractFolderAuditReport(activeExecution);
+  const aiAuditBrief = extractAiAuditBrief(activeExecution);
+  const folderAuditEntries = folderAuditReport
+    ? null
+    : extractFolderAuditEntries(activeExecution);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
@@ -842,6 +906,7 @@ export function ActivityView({
                   {isReadOnlyCompleted &&
                     !dryRunPlan &&
                     !documentSearchResult &&
+                    !folderAuditReport &&
                     !folderAuditEntries && (
                       <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] p-4 text-xs">
                         <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--status-success)]" />
@@ -857,16 +922,19 @@ export function ActivityView({
                       </div>
                     )}
 
-                  {/* Folder Audit Report */}
-                  {folderAuditEntries && (
+                  {/* Folder Audit Report (v2 Rich Intelligence or v1 Legacy) */}
+                  {(folderAuditReport || folderAuditEntries) && (
                     <FolderAuditReportView
                       executionId={activeExecution.id}
                       rootDirectory={
                         activeExecution.scope.allowedPaths[0] ??
                         String(activeExecution.inputs?.targetDirectory ?? "")
                       }
-                      entries={folderAuditEntries}
+                      report={folderAuditReport}
+                      aiBrief={aiAuditBrief}
+                      legacyEntries={folderAuditEntries}
                       platformHint={platformHint}
+                      onHandoffWorkflow={onHandoffWorkflow}
                     />
                   )}
 

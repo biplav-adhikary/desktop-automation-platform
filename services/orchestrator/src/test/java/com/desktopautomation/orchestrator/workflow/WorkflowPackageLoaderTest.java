@@ -31,13 +31,16 @@ class WorkflowPackageLoaderTest {
     void loadsBuiltInFolderAuditWorkflowAndValidatesInputs() {
         WorkflowPackage pkg = catalogService.getWorkflow("default", "folder-audit", null);
         assertEquals("folder-audit", pkg.id());
-        assertEquals("1.0.0", pkg.version());
-        assertTrue(pkg.requiredCapabilities().contains("native.fs.list@1"));
+        assertEquals("2.0.0", pkg.version());
+        assertTrue(pkg.requiredCapabilities().contains("native.fs.scan@1"));
+        assertTrue(pkg.requiredCapabilities().contains("compute.folder_audit.analyze@1"));
 
         Map<String, Object> normalized =
                 validator.validateAndNormalizeInputs(pkg, Map.of("targetDirectory", "/tmp/demo"));
         assertEquals("/tmp/demo", normalized.get("targetDirectory"));
-        assertEquals(true, normalized.get("requireConfirmation"));
+        assertEquals(true, normalized.get("includeSubfolders"));
+        assertEquals("90", normalized.get("staleThresholdDays"));
+        assertEquals(false, normalized.get("includeAiInsights"));
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -50,7 +53,7 @@ class WorkflowPackageLoaderTest {
                                 Map.of(
                                         "targetDirectory",
                                         "/tmp/demo",
-                                        "requireConfirmation",
+                                        "includeAiInsights",
                                         "not-a-bool")));
     }
 
@@ -137,5 +140,59 @@ class WorkflowPackageLoaderTest {
         assertTrue(list.stream().anyMatch(w -> w.id().equals("valid-mini")));
         assertFalse(list.stream().anyMatch(w -> w.id().equals("bad-cap")));
         assertFalse(list.stream().anyMatch(w -> w.id().equals("bad-next")));
+    }
+
+    @Test
+    void deduplicatesMultipleVersionsOfSameWorkflowToLatestSemVer(@TempDir Path dir)
+            throws IOException {
+        Path v1Dir = dir.resolve("versioned-v1");
+        Files.createDirectories(v1Dir);
+        Files.writeString(
+                v1Dir.resolve("workflow.json"),
+                """
+                {
+                  "schemaVersion": "1.0",
+                  "id": "versioned-demo",
+                  "version": "1.0.0",
+                  "name": "Versioned Demo v1",
+                  "executionMode": "DETERMINISTIC",
+                  "connectivity": "OFFLINE_CAPABLE",
+                  "reversibility": "REVERSIBLE",
+                  "requiredCapabilities": [],
+                  "steps": [
+                    { "id": "s1", "type": "APPROVAL", "prompt": "v1?" }
+                  ]
+                }
+                """);
+
+        Path v2Dir = dir.resolve("versioned-v2");
+        Files.createDirectories(v2Dir);
+        Files.writeString(
+                v2Dir.resolve("workflow.json"),
+                """
+                {
+                  "schemaVersion": "1.0",
+                  "id": "versioned-demo",
+                  "version": "2.0.0",
+                  "name": "Versioned Demo v2",
+                  "executionMode": "AI_POWERED",
+                  "connectivity": "EITHER",
+                  "reversibility": "REVERSIBLE",
+                  "requiredCapabilities": [],
+                  "steps": [
+                    { "id": "s1", "type": "APPROVAL", "prompt": "v2?" }
+                  ]
+                }
+                """);
+
+        assertEquals(2, loader.loadFromDirectory(dir, null));
+
+        List<WorkflowSummaryResponse> matching =
+                catalogService.listWorkflows("default").stream()
+                        .filter(w -> w.id().equals("versioned-demo"))
+                        .toList();
+        assertEquals(1, matching.size());
+        assertEquals("2.0.0", matching.getFirst().version());
+        assertEquals("AI_POWERED", matching.getFirst().executionMode().name());
     }
 }

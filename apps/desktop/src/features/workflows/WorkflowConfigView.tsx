@@ -14,7 +14,7 @@ import {
   Sparkles,
   Unlock,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type {
   StartExecutionPayload,
   SuggestedFolder,
@@ -33,6 +33,7 @@ import { DynamicWorkflowForm } from "./DynamicWorkflowForm";
 
 export interface WorkflowConfigViewProps {
   workflow: WorkflowPackage | null;
+  prefillInputs?: Record<string, unknown> | null;
   loading: boolean;
   error: string | null;
   suggestedFolders: SuggestedFolder[];
@@ -46,6 +47,7 @@ export interface WorkflowConfigViewProps {
 
 export function WorkflowConfigView({
   workflow,
+  prefillInputs = null,
   loading,
   error,
   suggestedFolders,
@@ -69,9 +71,30 @@ export function WorkflowConfigView({
   } = useModelConfig();
 
   const [modelSwitched, setModelSwitched] = useState(false);
+  const [aiInsightsEnabled, setAiInsightsEnabled] = useState<boolean>(
+    Boolean(prefillInputs?.includeAiInsights),
+  );
+
+  const handleFormValuesChange = useCallback(
+    (formValues: Record<string, unknown>) => {
+      if ("includeAiInsights" in formValues) {
+        setAiInsightsEnabled(Boolean(formValues.includeAiInsights));
+      }
+    },
+    [],
+  );
+
+  const hasOptionalAiToggle =
+    workflow?.inputSchema.fields.some(
+      (field) => field.name === "includeAiInsights",
+    ) ?? false;
 
   const requiresAiModel =
-    workflow !== null && isAiExecutionMode(workflow.executionMode);
+    workflow !== null &&
+    isAiExecutionMode(workflow.executionMode) &&
+    (!hasOptionalAiToggle || aiInsightsEnabled);
+  const showOfflineOptionalBanner =
+    workflow !== null && hasOptionalAiToggle && !aiInsightsEnabled;
   const aiModelReady =
     activeModel !== null &&
     (!activeModel.requiresApiKey || activeModel.hasApiKey) &&
@@ -118,7 +141,12 @@ export function WorkflowConfigView({
         : "Device Auth";
 
   const handleLaunchWorkflow = async (payload: StartExecutionPayload) => {
-    if (requiresAiModel && activeModel?.requiresApiKey) {
+    const aiWillRun =
+      workflow !== null &&
+      isAiExecutionMode(workflow.executionMode) &&
+      (!hasOptionalAiToggle || Boolean(payload.inputs.includeAiInsights));
+
+    if (aiWillRun && activeModel?.requiresApiKey) {
       const keyName =
         activeModel.defaultKeyLabel ?? `${activeModel.displayName} API key`;
       const unlocked = await ensureCredentialsUnlocked({
@@ -223,6 +251,32 @@ export function WorkflowConfigView({
               {workflow.description}
             </p>
           </header>
+
+          {showOfflineOptionalBanner && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] p-4 text-xs">
+              <div className="flex items-start gap-2.5">
+                <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-success)]" />
+                <div>
+                  <div className="font-semibold text-[var(--status-success)]">
+                    100% Offline Deterministic Audit (Zero LLM Calls)
+                  </div>
+                  <p className="mt-0.5 text-[var(--text-secondary)]">
+                    Runs locally with no API key or network needed. Enable{" "}
+                    <strong className="text-[var(--text-primary)]">
+                      Include AI Executive Insights
+                    </strong>{" "}
+                    below to add optional AI themes &amp; cleanup strategy.
+                  </p>
+                </div>
+              </div>
+              {aiModelReady && activeModel && (
+                <Badge variant="violet">
+                  <Sparkles className="h-3 w-3" />
+                  AI Ready · {activeModelFriendlyName}
+                </Badge>
+              )}
+            </div>
+          )}
 
           {requiresAiModel && (
             <div
@@ -443,8 +497,10 @@ export function WorkflowConfigView({
           <DynamicWorkflowForm
             workflow={workflow}
             suggestedFolders={suggestedFolders}
+            prefillInputs={prefillInputs}
             platformHint={platformHint}
             submitting={submitting || unlockingSession}
+            onValuesChange={handleFormValuesChange}
             onCancel={onBack}
             onSubmit={(payload) => void handleLaunchWorkflow(payload)}
           />

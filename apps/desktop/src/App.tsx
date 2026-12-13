@@ -61,7 +61,11 @@ export function App() {
   const activeView = useAppStore((s) => s.activeView);
   const setActiveView = useAppStore((s) => s.setActiveView);
   const selectedWorkflowId = useAppStore((s) => s.selectedWorkflowId);
+  const workflowPrefillInputs = useAppStore((s) => s.workflowPrefillInputs);
   const openWorkflowConfig = useAppStore((s) => s.openWorkflowConfig);
+  const clearWorkflowPrefillInputs = useAppStore(
+    (s) => s.clearWorkflowPrefillInputs,
+  );
   const selectedExecutionId = useAppStore((s) => s.selectedExecutionId);
   const openExecution = useAppStore((s) => s.openExecution);
   const setSelectedExecutionId = useAppStore((s) => s.setSelectedExecutionId);
@@ -289,6 +293,7 @@ export function App() {
         {activeView === "config" && (
           <WorkflowConfigView
             workflow={selectedWorkflowQuery.data ?? null}
+            prefillInputs={workflowPrefillInputs}
             loading={selectedWorkflowQuery.isLoading}
             error={
               selectedWorkflowQuery.error instanceof Error
@@ -303,9 +308,15 @@ export function App() {
                 ? startExecutionMutation.error.message
                 : null
             }
-            onBack={() => setActiveView("home")}
+            onBack={() => {
+              clearWorkflowPrefillInputs();
+              setActiveView("home");
+            }}
             onOpenSettings={() => setActiveView("settings")}
-            onSubmit={(payload) => startExecutionMutation.mutate(payload)}
+            onSubmit={(payload) => {
+              clearWorkflowPrefillInputs();
+              startExecutionMutation.mutate(payload);
+            }}
           />
         )}
 
@@ -353,6 +364,9 @@ export function App() {
             onCancel={(id) => cancelMutation.mutate(id)}
             onUndo={(id) => undoMutation.mutate(id)}
             onGoToWorkflows={() => setActiveView("home")}
+            onHandoffWorkflow={(workflowId, prefillInputs) =>
+              openWorkflowConfig(workflowId, prefillInputs ?? null)
+            }
           />
         )}
 

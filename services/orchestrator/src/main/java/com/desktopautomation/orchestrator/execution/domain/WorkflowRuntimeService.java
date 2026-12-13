@@ -876,6 +876,14 @@ public class WorkflowRuntimeService {
                     && searchStep.get("result") instanceof Map<?, ?> searchResult) {
                 summary.put("documentSearchResult", searchResult);
             }
+            if (stepsCompleted.get("analyze_folder") instanceof Map<?, ?> auditStep
+                    && auditStep.get("result") instanceof Map<?, ?> auditReport) {
+                summary.put("folderAuditReport", auditReport);
+            }
+            if (stepsCompleted.get("verify_ai_brief") instanceof Map<?, ?> briefStep
+                    && briefStep.get("result") instanceof Map<?, ?> aiBrief) {
+                summary.put("aiAuditBrief", aiBrief);
+            }
 
             ExecutionRecord finalSnap = current;
             transactionTemplate.executeWithoutResult(status -> {
