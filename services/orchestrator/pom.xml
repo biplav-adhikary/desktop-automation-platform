@@ -85,6 +85,7 @@
                 <configuration>
                     <imageName>orchestrator</imageName>
                     <buildArgs>
+                        <buildArg>-Os</buildArg>
                         <buildArg>-H:+ReportExceptionStackTraces</buildArg>
                         <buildArg>--enable-native-access=ALL-UNNAMED</buildArg>
                     </buildArgs>

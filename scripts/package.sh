@@ -5,7 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/env.sh"
 
 SKIP_ORCHESTRATOR=false
+STRIP_NATIVE=true
 BUNDLES=""
+TARGET=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -13,12 +15,20 @@ while [[ $# -gt 0 ]]; do
       SKIP_ORCHESTRATOR=true
       shift
       ;;
+    --no-strip)
+      STRIP_NATIVE=false
+      shift
+      ;;
     --bundles)
       BUNDLES="${2:-}"
       shift 2
       ;;
+    --target)
+      TARGET="${2:-}"
+      shift 2
+      ;;
     -h|--help)
-      echo "Usage: $0 [--bundles app|dmg|app,dmg] [--skip-orchestrator]"
+      echo "Usage: $0 [--bundles app|dmg|app,dmg|nsis,msi] [--target <rust-triple>] [--skip-orchestrator] [--no-strip]"
       exit 0
       ;;
     *)
@@ -42,6 +52,11 @@ if [[ ! -x "$NATIVE_BIN" ]]; then
   exit 1
 fi
 
+if [[ "$STRIP_NATIVE" == "true" && "$(uname -s)" == "Darwin" ]] && command -v strip >/dev/null 2>&1; then
+  echo "==> Stripping non-global debug symbols from native orchestrator binary..."
+  strip -x "$NATIVE_BIN" || true
+fi
+
 echo "==> [2/3] Building production React + TypeScript bundle..."
 cd "$ROOT_DIR"
 pnpm --filter @dap/desktop build
@@ -51,10 +66,17 @@ TAURI_ARGS=(build --config src-tauri/tauri.native.conf.json)
 if [[ -n "$BUNDLES" ]]; then
   TAURI_ARGS+=(--bundles "$BUNDLES")
 fi
+if [[ -n "$TARGET" ]]; then
+  TAURI_ARGS+=(--target "$TARGET")
+fi
 
 pnpm --filter @dap/desktop tauri "${TAURI_ARGS[@]}"
 
-BUNDLE_DIR="$ROOT_DIR/target/release/bundle"
+if [[ -n "$TARGET" ]]; then
+  BUNDLE_DIR="$ROOT_DIR/target/$TARGET/release/bundle"
+else
+  BUNDLE_DIR="$ROOT_DIR/target/release/bundle"
+fi
 echo ""
 echo "=========================================================="
 echo " Native Bundle Ready"
