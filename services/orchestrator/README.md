@@ -41,7 +41,7 @@ Organized as **Domain -> Sub-domain (Vertical Slice) -> Technical Role** (`api/`
 ```bash
 ./mvnw test                                 # Run unit, persistence, and MockMvc tests
 ./mvnw package -DskipTests                  # Build executable JAR (fast dev loop)
-../../scripts/orchestrator.sh build-native  # Build GraalVM CE AOT native binary
+node ../../scripts/orchestrator.mjs build-native  # Build GraalVM CE AOT native binary
 ./mvnw spotless:check                       # Verify Java formatting
 ./mvnw spring-boot:run                      # Run standalone (requires ORCHESTRATOR_SESSION_TOKEN)
 ```

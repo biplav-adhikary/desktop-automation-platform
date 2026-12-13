@@ -1,54 +1,42 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import { ROOT_DIR } from "./lib/env.mjs";
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ACTION="${1:-check}"
-ARG="${2:-}"
-
-if ! command -v node >/dev/null 2>&1; then
-  echo "Error: node is required to run scripts/version.sh" >&2
-  exit 1
-fi
-
-ROOT_DIR="$ROOT_DIR" ACTION="$ACTION" ARG="$ARG" node - <<'NODE'
-const fs = require("fs");
-const path = require("path");
-
-const rootDir = process.env.ROOT_DIR;
-const action = process.env.ACTION;
-const rawArg = (process.env.ARG || "").trim().replace(/^v/, "");
+const action = process.argv[2] || "check";
+const rawArg = (process.argv[3] || "").trim().replace(/^v/, "");
 
 const semverRegex = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const manifests = [
   {
     label: "package.json",
-    file: path.join(rootDir, "package.json"),
+    file: path.join(ROOT_DIR, "package.json"),
     type: "json",
   },
   {
     label: "apps/desktop/package.json",
-    file: path.join(rootDir, "apps/desktop/package.json"),
+    file: path.join(ROOT_DIR, "apps", "desktop", "package.json"),
     type: "json",
   },
   {
     label: "apps/desktop/src-tauri/tauri.conf.json",
-    file: path.join(rootDir, "apps/desktop/src-tauri/tauri.conf.json"),
+    file: path.join(ROOT_DIR, "apps", "desktop", "src-tauri", "tauri.conf.json"),
     type: "json",
   },
   {
     label: "apps/desktop/src-tauri/Cargo.toml",
-    file: path.join(rootDir, "apps/desktop/src-tauri/Cargo.toml"),
+    file: path.join(ROOT_DIR, "apps", "desktop", "src-tauri", "Cargo.toml"),
     type: "cargo",
   },
   {
     label: "crates/native-interaction/Cargo.toml",
-    file: path.join(rootDir, "crates/native-interaction/Cargo.toml"),
+    file: path.join(ROOT_DIR, "crates", "native-interaction", "Cargo.toml"),
     type: "cargo",
   },
   {
     label: "services/orchestrator/pom.xml",
-    file: path.join(rootDir, "services/orchestrator/pom.xml"),
+    file: path.join(ROOT_DIR, "services", "orchestrator", "pom.xml"),
     type: "pom",
   },
 ];
@@ -130,7 +118,9 @@ if (action === "check") {
   const expected = rawArg || results[0].version;
 
   if (!semverRegex.test(expected)) {
-    console.error(`Error: Expected version '${expected}' is not valid SemVer (X.Y.Z).`);
+    console.error(
+      `Error: Expected version '${expected}' is not valid SemVer (X.Y.Z).`
+    );
     process.exit(1);
   }
 
@@ -144,7 +134,7 @@ if (action === "check") {
 
   if (!ok) {
     console.error(
-      `\nVersion mismatch detected (expected '${expected}'). Run './scripts/version.sh set ${expected}' to align all manifests.`
+      `\nVersion mismatch detected (expected '${expected}'). Run 'node scripts/version.mjs set ${expected}' to align all manifests.`
     );
     process.exit(1);
   }
@@ -156,7 +146,7 @@ if (action === "check") {
 if (action === "set") {
   if (!rawArg || !semverRegex.test(rawArg)) {
     console.error(
-      `Usage: ./scripts/version.sh set <X.Y.Z> (got '${rawArg || ""}')`
+      `Usage: node scripts/version.mjs set <X.Y.Z> (got '${rawArg || ""}')`
     );
     process.exit(1);
   }
@@ -169,6 +159,5 @@ if (action === "set") {
   process.exit(0);
 }
 
-console.error(`Usage: ./scripts/version.sh {check [X.Y.Z]|set <X.Y.Z>|print}`);
+console.error("Usage: node scripts/version.mjs {check [X.Y.Z]|set <X.Y.Z>|print}");
 process.exit(1);
-NODE
