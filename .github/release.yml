@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: "New Features"
+      labels:
+        - feat
+        - enhancement
+    - title: "Bug Fixes"
+      labels:
+        - fix
+        - bug
+    - title: "Architecture, Performance & Packaging"
+      labels:
+        - perf
+        - refactor
+        - packaging
+    - title: "Documentation"
+      labels:
+        - docs
+    - title: "Other Changes"
+      labels:
+        - "*"
