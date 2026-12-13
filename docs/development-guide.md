@@ -29,7 +29,10 @@ This builds the Spring Boot JVM JAR (`~3s`), starts the Vite dev server (`http:/
 | **Full build check (GraalVM AOT)** | `pnpm build:native` | Compiles GraalVM native binary + Vite bundle + Rust host |
 | **Package standalone `.app`** | `pnpm package:app` | Compiles GraalVM native binary + Vite production bundle + bundles `.app` with embedded `orchestrator` & `workflows/` |
 | **Package standalone `.app` + `.dmg`** | `pnpm package:native` | Full release packaging producing both macOS `.app` and `.dmg` installer |
+| **Fast `.app` + `.dmg` re-bundle (reuse binary)** | `pnpm package:dmg:reuse` | Re-bundles `.app` + `.dmg` after UI/Rust edits without recompiling GraalVM native binary |
 | **Fast `.app` re-bundle (reuse binary)** | `pnpm package:app:reuse` | Re-bundles `.app` after UI/Rust edits without recompiling GraalVM native binary |
+| **Smoke-test GraalVM native binary** | `pnpm test:native-smoke` | Boots compiled `orchestrator` native binary on a temp DB + loopback port and verifies health, auth, & workflows |
+| **Check / bump release version** | `pnpm version:check` / `pnpm version:set 0.2.0` | Verifies or aligns SemVer across all 6 JS, Rust, Tauri, and Maven manifests |
 | **Run all tests & ESLint** | `pnpm test` | Runs Maven tests, `cargo test`, `vitest run`, and `eslint .` |
 | **Auto-format all stacks** | `pnpm format` | Runs Spotless (Java), `cargo fmt` (Rust), and Prettier (TS/CSS/HTML) |
 | **Verify formatting (CI)** | `pnpm format:check` | Checks Java, Rust, and frontend formatting without editing |
@@ -81,6 +84,42 @@ Always validate with `./services/orchestrator/mvnw -f services/orchestrator/pom.
 ### macOS Signing & Data Protection Keychain Notes
 - **Unsigned local builds (`pnpm dev` / unsigned `pnpm package:app`):** `MacOsModernKeychainStore` attempts `kSecUseDataProtectionKeychain = true`, catches `errSecMissingEntitlement (-34018)`, and transparently falls back to the modern `SecItem*` login keychain while preserving Touch ID (`LAContext`) gating.
 - **Signed release builds:** Configure `APPLE_SIGNING_IDENTITY`, `APPLE_ID` / notary credentials, and an entitlements plist containing `keychain-access-groups` in Tauri's `bundle.macOS` config so macOS activates full Data Protection Keychain without fallback and skips Gatekeeper warnings.
+
+---
+
+## GitHub Actions CI & Manual Release Pipelines
+
+Both GitHub Actions workflows under `.github/workflows/` are configured as **manual `workflow_dispatch` runs** by default so Actions minutes are only consumed when you choose to run them:
+
+| Workflow | File | Purpose |
+| --- | --- | --- |
+| **CI Verification** | `.github/workflows/ci.yml` | On-demand checks for Frontend (`format:check`, `lint`, `build`, `test`), Orchestrator (`spotless:check`, `test`, `spring-boot:process-aot`), Rust macOS (`fmt`, `clippy`, `test`), and optional Rust Windows (`clippy`, `test`). Commented-out `push`/`pull_request` triggers are included when you want automatic PR checks later. |
+| **Release Desktop Installers** | `.github/workflows/release.yml` | On-demand multi-platform release builder supporting selectable targets (`build_macos_arm64`, `build_macos_x64`, `build_windows_x64`), GraalVM CE 25 native compilation, pre-bundle native binary smoke tests, Tauri bundling (`.dmg`/`.app.zip` on macOS via `tauri.native.conf.json`; NSIS `.exe`/`.msi` on Windows via `tauri.native.windows.conf.json`), `SHA256SUMS.txt`, and GitHub Build Provenance attestations. |
+
+### Cutting a Release (Step-by-Step)
+1. Align all 6 polyglot manifests to the release version locally, commit, and push to `main`:
+   ```bash
+   pnpm version:set 0.1.0
+   pnpm version:check 0.1.0
+   git commit -am "chore(release): prepare v0.1.0"
+   git push origin main
+   ```
+2. Open **GitHub → Actions → Release Desktop Installers → Run workflow**:
+   - Choose target platforms (`build_macos_arm64`, `build_macos_x64`, `build_windows_x64`).
+   - Run first with `release_mode: dry-run` to validate compilation, native smoke tests, and download/test the workflow artifacts without creating a tag or GitHub Release.
+   - Re-run with `release_mode: draft` (recommended) or `publish` to create tag `v0.1.0`, attach installers + `SHA256SUMS.txt`, generate build provenance attestations, and compose release notes from `.github/release.yml`.
+
+### Optional Repository Secrets (macOS Code Signing & Notarization)
+The release pipeline builds unsigned open-source macOS bundles out of the box (including Gatekeeper first-launch instructions in release notes). Adding these secrets in **Settings → Secrets and variables → Actions** automatically enables Developer ID signing and notarization with zero workflow changes:
+
+| Secret | Description |
+| --- | --- |
+| `APPLE_CERTIFICATE` | Base64-encoded `.p12` Developer ID Application certificate |
+| `APPLE_CERTIFICATE_PASSWORD` | Password protecting the `.p12` certificate |
+| `APPLE_SIGNING_IDENTITY` | Signing identity string (e.g., `Developer ID Application: Name (TEAMID)`) |
+| `APPLE_ID` | Apple ID email used for notarization |
+| `APPLE_PASSWORD` | App-specific password for notarization |
+| `APPLE_TEAM_ID` | 10-character Apple Developer Team ID |
 
 ---
 
