@@ -23,7 +23,7 @@ This builds the Spring Boot JVM JAR (`~3s`), starts the Vite dev server (`http:/
 | **Regular local dev (fast JVM)** | `pnpm dev` | Builds orchestrator JAR (`~3s`) + Vite (`:1420`) + Tauri + Spring Boot on JVM (`ORCHESTRATOR_PREFER_JVM=1`) |
 | **Pre-release native AOT dev test** | `pnpm dev:native` | Compiles GraalVM CE native binary (`~75s`) + Vite + Tauri launching the native binary (`ORCHESTRATOR_BIN_PATH`) |
 | **UI or Rust changes only** | `pnpm dev:tauri` | Skips Maven rebuild; launches Vite + Tauri using latest built backend |
-| **Java backend fast iteration** | Terminal 1: `ORCHESTRATOR_SESSION_TOKEN=dev-token ./scripts/orchestrator.sh run`<br>Terminal 2: `ORCHESTRATOR_DEV_URL=http://127.0.0.1:8080 ORCHESTRATOR_SESSION_TOKEN=dev-token pnpm dev:tauri` | Runs Spring Boot via `spring-boot:run` and attaches Tauri to it |
+| **Java backend fast iteration** | Terminal 1: `ORCHESTRATOR_SESSION_TOKEN=dev-token node scripts/orchestrator.mjs run`<br>Terminal 2: `ORCHESTRATOR_DEV_URL=http://127.0.0.1:8080 ORCHESTRATOR_SESSION_TOKEN=dev-token pnpm dev:tauri` | Runs Spring Boot via `spring-boot:run` and attaches Tauri to it |
 | **React layout/CSS preview only** | `pnpm dev:desktop` | Starts Vite (`http://127.0.0.1:1420`) in browser preview mode |
 | **Full build check (JVM)** | `pnpm build` | Builds orchestrator JAR + Vite bundle + Rust host |
 | **Full build check (GraalVM AOT)** | `pnpm build:native` | Compiles GraalVM native binary + Vite bundle + Rust host |
@@ -44,7 +44,7 @@ This builds the Spring Boot JVM JAR (`~3s`), starts the Vite dev server (`http:/
 
 ### How Bundled Native Mode Works
 When packaged via `pnpm package:native` or `pnpm package:app`:
-1. `scripts/package.sh` compiles `services/orchestrator/target/orchestrator` using **GraalVM CE `native-image`** (`./mvnw -Pnative native:compile`).
+1. `scripts/package.mjs` compiles `services/orchestrator/target/orchestrator` (`orchestrator.exe` on Windows) using **GraalVM CE `native-image`** (`mvnw -Pnative native:compile`).
 2. `pnpm --filter @dap/desktop build` builds the production React assets into `apps/desktop/dist/` (no Vite server runs at runtime).
 3. `tauri build --config src-tauri/tauri.native.conf.json` merges `tauri.native.conf.json` on top of `tauri.conf.json`, embedding:
    - `Contents/Resources/orchestrator` — the standalone GraalVM native binary (zero end-user JDK needed).
@@ -56,7 +56,7 @@ When packaged via `pnpm package:native` or `pnpm package:app`:
    ```bash
    brew install graalvm
    ```
-   `scripts/orchestrator.sh` auto-detects GraalVM at `/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home` (or set `GRAALVM_HOME` explicitly).
+   `scripts/orchestrator.mjs` auto-detects GraalVM at `/opt/homebrew/opt/graalvm/libexec/graalvm.jdk/Contents/Home` on macOS (or set `GRAALVM_HOME` explicitly on any OS).
 2. Verify all unit tests & AOT hints before packaging:
    ```bash
    pnpm format:check
@@ -144,12 +144,12 @@ cargo fmt --all -- --check
 
 ### Orchestrator Backend (`services/orchestrator`)
 ```bash
-./scripts/orchestrator.sh build          # Package JVM JAR (skips tests)
-./scripts/orchestrator.sh build-native   # Compile GraalVM CE AOT native binary
-./scripts/orchestrator.sh test           # Run JUnit + MockMvc tests
-./scripts/orchestrator.sh run            # Run standalone with ephemeral session token
-./scripts/orchestrator.sh format         # Apply Spotless formatting
-./scripts/orchestrator.sh format:check   # Check Spotless formatting
+node scripts/orchestrator.mjs build          # Package JVM JAR (skips tests)
+node scripts/orchestrator.mjs build-native   # Compile GraalVM CE AOT native binary
+node scripts/orchestrator.mjs test           # Run JUnit + MockMvc tests
+node scripts/orchestrator.mjs run            # Run standalone with ephemeral session token
+node scripts/orchestrator.mjs format         # Apply Spotless formatting
+node scripts/orchestrator.mjs format:check   # Check Spotless formatting
 ```
 
 ---
@@ -171,7 +171,7 @@ cargo fmt --all -- --check
 | `ORCHESTRATOR_LOG_LEVEL_ROOT` / `ORCHESTRATOR_LOG_LEVEL_APP` | Startup log levels (`WARN`/`WARN` by default; `INFO`/`DEBUG` when Diagnostic Logging is enabled) |
 | `GRAALVM_HOME` | GraalVM CE JDK home for `build-native` and `package:native` |
 | `SERVER_ADDRESS` / `SERVER_PORT` | Overrides Spring Boot bind address/port (standalone defaults: `127.0.0.1:8080`) |
-| `JAVA_HOME` | JDK path for JVM builds (auto-detected by `scripts/env.sh` and Rust) |
+| `JAVA_HOME` | JDK path for JVM builds (auto-detected by `scripts/lib/env.mjs` and Rust) |
 
 ---
 

@@ -92,13 +92,13 @@ jobs:
 
           RAW_VERSION="${INPUT_VERSION#v}"
           if [[ -z "$RAW_VERSION" ]]; then
-            VERSION="$(./scripts/version.sh print)"
+            VERSION="$(node scripts/version.mjs print)"
           else
             VERSION="$RAW_VERSION"
           fi
 
           echo "==> Checking 6-manifest version parity against ${VERSION}..."
-          ./scripts/version.sh check "$VERSION"
+          node scripts/version.mjs check "$VERSION"
 
           IS_PRERELEASE="false"
           if [[ "$INPUT_PRERELEASE" == "true" || "$VERSION" == *-* ]]; then
@@ -196,10 +196,10 @@ jobs:
           cargo test --workspace --lib
 
       - name: Compile GraalVM CE AOT native orchestrator
-        run: ./scripts/orchestrator.sh build-native
+        run: node scripts/orchestrator.mjs build-native
 
       - name: Smoke-test compiled GraalVM native orchestrator
-        run: ./scripts/smoke-test-native.sh
+        run: node scripts/smoke-test-native.mjs
 
       - name: Check macOS signing configuration
         id: signing
@@ -237,7 +237,7 @@ jobs:
           [[ -n "${RAW_APPLE_PASSWORD:-}" ]] && export APPLE_PASSWORD="$RAW_APPLE_PASSWORD"
           [[ -n "${RAW_APPLE_TEAM_ID:-}" ]] && export APPLE_TEAM_ID="$RAW_APPLE_TEAM_ID"
 
-          ./scripts/package.sh --skip-orchestrator --target "${{ matrix.target }}"
+          node scripts/package.mjs --skip-orchestrator --target "${{ matrix.target }}"
 
       - name: Collect macOS release artifacts & SHA-256 checksums
         shell: bash
@@ -365,8 +365,8 @@ jobs:
           Get-Item "services\orchestrator\target\orchestrator.exe" | Format-List Name, Length
 
       - name: Smoke-test compiled GraalVM native orchestrator (Windows)
-        shell: bash
-        run: ./scripts/smoke-test-native.sh
+        shell: pwsh
+        run: node scripts/smoke-test-native.mjs
 
       - name: Build production React + TypeScript bundle
         run: pnpm --filter @dap/desktop build

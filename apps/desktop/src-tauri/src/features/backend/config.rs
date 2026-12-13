@@ -232,7 +232,7 @@ pub fn resolve_orchestrator_jar(app: &AppHandle) -> Result<PathBuf, String> {
     }
 
     Err(format!(
-        "Could not locate orchestrator JAR in '{}'. Run './scripts/orchestrator.sh build' first or set ORCHESTRATOR_DEV_URL.",
+        "Could not locate orchestrator JAR in '{}'. Run 'pnpm build:orchestrator' first or set ORCHESTRATOR_DEV_URL.",
         target_dir.display()
     ))
 }
