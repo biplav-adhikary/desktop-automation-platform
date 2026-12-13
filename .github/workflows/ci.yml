@@ -1,0 +1,132 @@
+name: CI Verification
+
+# Manual-only by default to conserve GitHub Actions minutes.
+# Uncomment `push` and `pull_request` below whenever you are ready for automatic PR/main runs.
+on:
+  workflow_dispatch:
+    inputs:
+      run_frontend:
+        description: "Run React + TypeScript format, lint, build, and Vitest checks"
+        type: boolean
+        default: true
+      run_orchestrator:
+        description: "Run Spring Boot Spotless, JUnit/MockMvc tests, and AOT hints check"
+        type: boolean
+        default: true
+      run_rust_macos:
+        description: "Run Rust fmt, clippy, and unit tests on macOS (Apple Silicon)"
+        type: boolean
+        default: true
+      run_rust_windows:
+        description: "Run Rust clippy and unit tests on Windows (x64)"
+        type: boolean
+        default: false
+  # push:
+  #   branches: [main]
+  # pull_request:
+  #   branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (React + TypeScript)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_frontend }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify Prettier formatting
+        run: pnpm --filter @dap/desktop format:check
+
+      - name: Run ESLint
+        run: pnpm --filter @dap/desktop lint
+
+      - name: Type-check & production Vite build
+        run: pnpm --filter @dap/desktop build
+
+      - name: Run Vitest unit & component tests
+        run: pnpm --filter @dap/desktop test
+
+  orchestrator:
+    name: Orchestrator (Java + Spring AOT)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_orchestrator }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Verify Spotless, tests, and Spring AOT hints
+        run: ./services/orchestrator/mvnw -f services/orchestrator/pom.xml -B spotless:check test spring-boot:process-aot
+
+  rust-macos:
+    name: Rust Native Layer (macOS arm64)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_rust_macos }}
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --lib
+
+  rust-windows:
+    name: Rust Native Layer (Windows x64)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_rust_windows }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --lib

@@ -1,0 +1,501 @@
+name: Release Desktop Installers
+
+# Triggered manually from GitHub Actions -> Release Desktop Installers -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release SemVer (e.g. 0.1.0). Leave blank to use current repo version."
+        type: string
+        required: false
+        default: ""
+      release_mode:
+        description: "dry-run = build & upload workflow artifacts only; draft = create Draft GitHub Release; publish = publish immediately"
+        type: choice
+        required: true
+        default: "dry-run"
+        options:
+          - dry-run
+          - draft
+          - publish
+      prerelease:
+        description: "Mark GitHub Release as pre-release (also auto-enabled when version contains '-')"
+        type: boolean
+        default: false
+      build_macos_arm64:
+        description: "Build macOS Apple Silicon (aarch64) .dmg + .app.zip"
+        type: boolean
+        default: true
+      build_macos_x64:
+        description: "Build macOS Intel (x86_64) .dmg + .app.zip"
+        type: boolean
+        default: false
+      build_windows_x64:
+        description: "Build Windows x64 NSIS (.exe) + MSI (.msi) installers"
+        type: boolean
+        default: true
+      skip_tests:
+        description: "Skip unit tests before native packaging (use only if CI just passed)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight & Target Matrix
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+      release_mode: ${{ steps.resolve.outputs.release_mode }}
+      has_macos: ${{ steps.resolve.outputs.has_macos }}
+      macos_matrix: ${{ steps.resolve.outputs.macos_matrix }}
+      has_windows: ${{ steps.resolve.outputs.has_windows }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve version, validate manifests, and build target matrix
+        id: resolve
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_RELEASE_MODE: ${{ inputs.release_mode }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          BUILD_MACOS_ARM64: ${{ inputs.build_macos_arm64 }}
+          BUILD_MACOS_X64: ${{ inputs.build_macos_x64 }}
+          BUILD_WINDOWS_X64: ${{ inputs.build_windows_x64 }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$BUILD_MACOS_ARM64" != "true" && "$BUILD_MACOS_X64" != "true" && "$BUILD_WINDOWS_X64" != "true" ]]; then
+            echo "::error::Select at least one target platform/architecture to build."
+            exit 1
+          fi
+
+          RAW_VERSION="${INPUT_VERSION#v}"
+          if [[ -z "$RAW_VERSION" ]]; then
+            VERSION="$(./scripts/version.sh print)"
+          else
+            VERSION="$RAW_VERSION"
+          fi
+
+          echo "==> Checking 6-manifest version parity against ${VERSION}..."
+          ./scripts/version.sh check "$VERSION"
+
+          IS_PRERELEASE="false"
+          if [[ "$INPUT_PRERELEASE" == "true" || "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          MACOS_MATRIX="$(node -e '
+            const items = [];
+            if (process.env.BUILD_MACOS_ARM64 === "true") {
+              items.push({
+                label: "macos-arm64",
+                runner: "macos-15",
+                target: "aarch64-apple-darwin",
+                arch: "aarch64",
+              });
+            }
+            if (process.env.BUILD_MACOS_X64 === "true") {
+              items.push({
+                label: "macos-x64",
+                runner: "macos-15-intel",
+                target: "x86_64-apple-darwin",
+                arch: "x64",
+              });
+            }
+            console.log(JSON.stringify(items));
+          ')"
+
+          HAS_MACOS="false"
+          if [[ "$BUILD_MACOS_ARM64" == "true" || "$BUILD_MACOS_X64" == "true" ]]; then
+            HAS_MACOS="true"
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "tag=v$VERSION"
+            echo "is_prerelease=$IS_PRERELEASE"
+            echo "release_mode=$INPUT_RELEASE_MODE"
+            echo "has_macos=$HAS_MACOS"
+            echo "macos_matrix=$MACOS_MATRIX"
+            echo "has_windows=$BUILD_WINDOWS_X64"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "==> Plan: version=$VERSION tag=v$VERSION mode=$INPUT_RELEASE_MODE prerelease=$IS_PRERELEASE"
+          echo "==> macOS targets: $MACOS_MATRIX"
+          echo "==> Windows x64: $BUILD_WINDOWS_X64"
+
+  build-macos:
+    name: Package (${{ matrix.label }})
+    needs: preflight
+    if: ${{ needs.preflight.outputs.has_macos == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.preflight.outputs.macos_matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup GraalVM CE 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: graalvm-community
+          java-version: "25"
+          cache: maven
+
+      - name: Setup Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.label }}
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run verification tests
+        if: ${{ !inputs.skip_tests }}
+        run: |
+          pnpm --filter @dap/desktop lint
+          pnpm --filter @dap/desktop test
+          ./services/orchestrator/mvnw -f services/orchestrator/pom.xml -B spotless:check test
+          cargo test --workspace --lib
+
+      - name: Compile GraalVM CE AOT native orchestrator
+        run: ./scripts/orchestrator.sh build-native
+
+      - name: Smoke-test compiled GraalVM native orchestrator
+        run: ./scripts/smoke-test-native.sh
+
+      - name: Check macOS signing configuration
+        id: signing
+        shell: bash
+        env:
+          HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+        run: |
+          if [[ "$HAS_CERT" == "true" && "$HAS_IDENTITY" == "true" ]]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "==> Apple Developer signing secrets detected: producing signed macOS bundle."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "==> No Apple Developer signing secrets configured: producing unsigned open-source macOS bundle."
+          fi
+
+      - name: Package standalone macOS .app and .dmg
+        shell: bash
+        env:
+          CI: "true"
+          RAW_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          RAW_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          RAW_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RAW_APPLE_ID: ${{ secrets.APPLE_ID }}
+          RAW_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # Only export Apple signing/notarization variables when non-empty so Tauri does not
+          # treat empty secret strings as malformed signing configuration on unsigned builds.
+          [[ -n "${RAW_APPLE_CERTIFICATE:-}" ]] && export APPLE_CERTIFICATE="$RAW_APPLE_CERTIFICATE"
+          [[ -n "${RAW_APPLE_CERTIFICATE_PASSWORD:-}" ]] && export APPLE_CERTIFICATE_PASSWORD="$RAW_APPLE_CERTIFICATE_PASSWORD"
+          [[ -n "${RAW_APPLE_SIGNING_IDENTITY:-}" ]] && export APPLE_SIGNING_IDENTITY="$RAW_APPLE_SIGNING_IDENTITY"
+          [[ -n "${RAW_APPLE_ID:-}" ]] && export APPLE_ID="$RAW_APPLE_ID"
+          [[ -n "${RAW_APPLE_PASSWORD:-}" ]] && export APPLE_PASSWORD="$RAW_APPLE_PASSWORD"
+          [[ -n "${RAW_APPLE_TEAM_ID:-}" ]] && export APPLE_TEAM_ID="$RAW_APPLE_TEAM_ID"
+
+          ./scripts/package.sh --skip-orchestrator --target "${{ matrix.target }}"
+
+      - name: Collect macOS release artifacts & SHA-256 checksums
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          LABEL: ${{ matrix.label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="$PWD/target/$TARGET/release/bundle"
+          OUT_DIR="$PWD/release-artifacts"
+          mkdir -p "$OUT_DIR"
+
+          DMG_SRC="$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          APP_SRC="$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app' | head -n 1)"
+
+          if [[ -z "$DMG_SRC" || ! -f "$DMG_SRC" ]]; then
+            echo "::error::Expected .dmg bundle under $BUNDLE_DIR/dmg"
+            ls -la "$BUNDLE_DIR" || true
+            exit 1
+          fi
+
+          if [[ -z "$APP_SRC" || ! -d "$APP_SRC" ]]; then
+            echo "::error::Expected .app bundle under $BUNDLE_DIR/macos"
+            exit 1
+          fi
+
+          DMG_OUT="$OUT_DIR/Desktop-Automation-Platform_${VERSION}_macos_${ARCH}.dmg"
+          ZIP_OUT="$OUT_DIR/Desktop-Automation-Platform_${VERSION}_macos_${ARCH}.app.zip"
+
+          cp "$DMG_SRC" "$DMG_OUT"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_SRC" "$ZIP_OUT"
+
+          (
+            cd "$OUT_DIR"
+            shasum -a 256 *.dmg *.app.zip > "SHA256SUMS-${LABEL}.txt"
+          )
+
+          ls -lh "$OUT_DIR"
+          cat "$OUT_DIR/SHA256SUMS-${LABEL}.txt"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts-${{ matrix.label }}
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  build-windows:
+    name: Package (windows-x64)
+    needs: preflight
+    if: ${{ needs.preflight.outputs.has_windows == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Activate Visual Studio x64 Build Tools (for GraalVM native-image)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Setup GraalVM CE 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: graalvm-community
+          java-version: "25"
+          cache: maven
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run verification tests
+        if: ${{ !inputs.skip_tests }}
+        shell: pwsh
+        run: |
+          pnpm --filter @dap/desktop lint
+          pnpm --filter @dap/desktop test
+          .\services\orchestrator\mvnw.cmd -f services\orchestrator\pom.xml -B spotless:check test
+          cargo test --workspace --lib
+
+      - name: Compile GraalVM CE AOT native orchestrator (Windows)
+        shell: pwsh
+        run: |
+          .\services\orchestrator\mvnw.cmd -f services\orchestrator\pom.xml -B -Pnative native:compile -DskipTests
+          if (-not (Test-Path "services\orchestrator\target\orchestrator.exe")) {
+            Write-Error "Expected services\orchestrator\target\orchestrator.exe after native:compile"
+            exit 1
+          }
+          Get-Item "services\orchestrator\target\orchestrator.exe" | Format-List Name, Length
+
+      - name: Smoke-test compiled GraalVM native orchestrator (Windows)
+        shell: bash
+        run: ./scripts/smoke-test-native.sh
+
+      - name: Build production React + TypeScript bundle
+        run: pnpm --filter @dap/desktop build
+
+      - name: Package standalone Windows NSIS & MSI installers
+        shell: pwsh
+        env:
+          CI: "true"
+        run: |
+          pnpm --filter @dap/desktop tauri build --config src-tauri/tauri.native.windows.conf.json --bundles nsis,msi
+
+      - name: Collect Windows release artifacts & SHA-256 checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bundleDir = Join-Path $PWD "target\release\bundle"
+          $outDir = Join-Path $PWD "release-artifacts"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $nsis = Get-ChildItem -Path (Join-Path $bundleDir "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $msi  = Get-ChildItem -Path (Join-Path $bundleDir "msi")  -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+          if (-not $nsis -and -not $msi) {
+            Write-Error "No Windows NSIS (.exe) or MSI (.msi) bundle found under $bundleDir"
+            exit 1
+          }
+
+          $checksumLines = @()
+          if ($nsis) {
+            $nsisName = "Desktop-Automation-Platform_${env:VERSION}_windows_x64-setup.exe"
+            $nsisDest = Join-Path $outDir $nsisName
+            Copy-Item $nsis.FullName $nsisDest
+            $hash = (Get-FileHash -Algorithm SHA256 $nsisDest).Hash.ToLowerInvariant()
+            $checksumLines += "$hash  $nsisName"
+          }
+          if ($msi) {
+            $msiName = "Desktop-Automation-Platform_${env:VERSION}_windows_x64.msi"
+            $msiDest = Join-Path $outDir $msiName
+            Copy-Item $msi.FullName $msiDest
+            $hash = (Get-FileHash -Algorithm SHA256 $msiDest).Hash.ToLowerInvariant()
+            $checksumLines += "$hash  $msiName"
+          }
+
+          $checksumFile = Join-Path $outDir "SHA256SUMS-windows-x64.txt"
+          Set-Content -Path $checksumFile -Value $checksumLines -Encoding ascii
+          Get-ChildItem $outDir | Format-Table Name, Length
+          Get-Content $checksumFile
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts-windows-x64
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [preflight, build-macos, build-windows]
+    if: >-
+      always()
+      && needs.preflight.result == 'success'
+      && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped')
+      && (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped')
+      && needs.preflight.outputs.release_mode != 'dry-run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all built release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-artifacts-*
+          merge-multiple: true
+          path: dist
+
+      - name: Merge SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt
+          rm -f SHA256SUMS-*.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance for release installers
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/Desktop-Automation-Platform_*"
+
+      - name: Compose release notes
+        shell: bash
+        env:
+          TAG: ${{ needs.preflight.outputs.tag }}
+          HAS_APPLE_SIGNING: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_MACOS: ${{ needs.preflight.outputs.has_macos }}
+          HAS_WINDOWS: ${{ needs.preflight.outputs.has_windows }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Desktop Automation Platform ${TAG}"
+            echo ""
+            echo "Standalone desktop bundles with the embedded GraalVM CE AOT native orchestrator — **no Java runtime required**."
+            echo ""
+            echo "### Included Downloads"
+            for f in dist/*.dmg dist/*.zip dist/*.exe dist/*.msi; do
+              [[ -e "$f" ]] || continue
+              NAME="$(basename "$f")"
+              SIZE="$(du -h "$f" | cut -f1)"
+              echo "- \`${NAME}\` (${SIZE})"
+            done
+            echo "- \`SHA256SUMS.txt\`"
+            echo ""
+            if [[ "$HAS_MACOS" == "true" && "$HAS_APPLE_SIGNING" != "true" ]]; then
+              echo "### macOS First-Launch Note (Unsigned Open-Source Build)"
+              echo "This release is currently unsigned. If macOS Gatekeeper warns that the app cannot be verified, drag **Desktop Automation Platform.app** to \`/Applications\` and run once in Terminal:"
+              echo '```bash'
+              echo 'xattr -cr "/Applications/Desktop Automation Platform.app"'
+              echo '```'
+              echo ""
+            fi
+            if [[ "$HAS_WINDOWS" == "true" ]]; then
+              echo "### Windows Note (Preview)"
+              echo "Windows builds include filesystem & AI workflows (Folder Audit, Smart Workspace Organizer, AI Folder Organizer, AI Document Finder) with Windows Credential Manager storage. Native Windows UI Automation is planned for a future release. Unsigned installers may prompt Windows SmartScreen — choose **More info → Run anyway** after verifying \`SHA256SUMS.txt\`."
+              echo ""
+            fi
+            echo "### Verify Checksums"
+            echo '```bash'
+            echo '# macOS / Linux'
+            echo 'shasum -a 256 -c SHA256SUMS.txt --ignore-missing'
+            echo ''
+            echo '# Windows (PowerShell)'
+            echo 'Get-FileHash -Algorithm SHA256 .\Desktop-Automation-Platform_*.exe'
+            echo '```'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.preflight.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Desktop Automation Platform ${{ needs.preflight.outputs.tag }}
+          draft: ${{ needs.preflight.outputs.release_mode == 'draft' }}
+          prerelease: ${{ needs.preflight.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          body_path: release-notes.md
+          files: dist/*
