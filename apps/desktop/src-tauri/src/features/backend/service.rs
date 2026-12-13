@@ -447,6 +447,13 @@ fn configure_child_stdio(command: &mut Command, diagnostics: &DiagnosticsService
             .map(Stdio::from)
             .unwrap_or_else(|_| Stdio::null());
         command.stdout(Stdio::null()).stderr(stderr_stdio);
+
+        #[cfg(windows)]
+        {
+            // Prevent Windows from flashing a console window for the background orchestrator.exe.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
     }
 }
 
