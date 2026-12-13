@@ -12,7 +12,7 @@
 [![React 19](https://img.shields.io/badge/React-19_+_TypeScript-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-Local_WAL-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 
-[User Guide](./docs/user-guide.md) · [Architecture](./docs/high-level-architecture.md) · [Developer & Packaging Guide](./docs/development-guide.md) · [Engineering Highlights](./docs/engineering-highlights.md) · [ADRs](./docs/decisions/)
+[User Guide](./docs/user-guide.md) · [Architecture](./docs/high-level-architecture.md) · [Developer & Packaging Guide](./docs/development-guide.md) · [Engineering Highlights](./docs/engineering-highlights.md) · [ADRs](./docs/decisions/) · [Releases](https://github.com/biplav-adhikary/desktop-automation-platform/releases)
 
 </div>
 
@@ -36,7 +36,7 @@ Most AI desktop tools drop you into a blank chatbot or ask for blanket shell acc
 | **Smart Workspace Organizer** | `Rule-Based` | `Cleanup` | Multi-signal file tagging (filename patterns, magic bytes, text headers, macOS download provenance), exact SHA-256 duplicate isolation, interactive preview tree, and bottom-up empty subfolder cleanup. | Preview + 1-click Undo · Zero LLM calls |
 | **AI Folder Organizer** | `AI-Powered` | `Cleanup` | Combines a local **Privacy Shield** (redacting code & sensitive keys/IDs) and custom ignore patterns with AI-designed folder trees, **conversational refinement** in preview, opt-in smart renaming, and deterministic execution. | Preview + Privacy Shield + 1-click Undo |
 | **AI Document & Screenshot Finder** | `AI-Powered` | `Documents` | Natural-language search across PDFs, Office docs, notes, and screenshots using on-device Apple Vision OCR + AI semantic ranking with deterministic citation verification. | Read-only · Verified file citations |
-| **Folder Audit** | `Rule-Based` | `Insights` | Fast scoped inspection and structured summary of folder contents, sizes, and file-type distribution with explicit confirmation. | Read-only · Scoped folder access |
+| **Folder & Workspace Audit** | `AI-Powered` *(Offline-First)* | `Insights` | Deterministic 0–100 Workspace Health Score, reclaimable space & exact SHA-256 duplicate analysis, privacy/hygiene & version-sprawl alerts, optional Privacy-Shielded AI Executive Brief, and 1-click handoff to Organize/Find workflows. | Read-only · Offline-first · 1-click workflow handoffs |
 
 ---
 
