@@ -69,6 +69,7 @@ export interface AppStoreState {
   // Ephemeral UI / chrome state
   activeView: AppNavView;
   selectedWorkflowId: string | null;
+  workflowPrefillInputs: Record<string, unknown> | null;
   selectedExecutionId: string | null;
   modeFilter: ModeFilter;
   categoryFilter: string;
@@ -84,7 +85,11 @@ export interface AppStoreState {
   completeOnboarding: () => void;
   replayOnboarding: () => void;
   setActiveView: (view: AppNavView) => void;
-  openWorkflowConfig: (workflowId: string) => void;
+  openWorkflowConfig: (
+    workflowId: string,
+    prefillInputs?: Record<string, unknown> | null,
+  ) => void;
+  clearWorkflowPrefillInputs: () => void;
   openExecution: (executionId: string) => void;
   setSelectedExecutionId: (executionId: string | null) => void;
   setModeFilter: (filter: ModeFilter) => void;
@@ -102,6 +107,7 @@ export const INITIAL_APP_STORE_STATE = {
   onboardingDismissedAt: null as string | null,
   activeView: "home" as AppNavView,
   selectedWorkflowId: null as string | null,
+  workflowPrefillInputs: null as Record<string, unknown> | null,
   selectedExecutionId: null as string | null,
   modeFilter: "ALL" as ModeFilter,
   categoryFilter: "ALL",
@@ -135,8 +141,13 @@ export const useAppStore = create<AppStoreState>()(
         }),
 
       setActiveView: (activeView) => set({ activeView }),
-      openWorkflowConfig: (workflowId) =>
-        set({ selectedWorkflowId: workflowId, activeView: "config" }),
+      openWorkflowConfig: (workflowId, prefillInputs = null) =>
+        set({
+          selectedWorkflowId: workflowId,
+          workflowPrefillInputs: prefillInputs,
+          activeView: "config",
+        }),
+      clearWorkflowPrefillInputs: () => set({ workflowPrefillInputs: null }),
       openExecution: (executionId) =>
         set({ selectedExecutionId: executionId, activeView: "activity" }),
       setSelectedExecutionId: (selectedExecutionId) =>

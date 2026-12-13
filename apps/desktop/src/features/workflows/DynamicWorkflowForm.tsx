@@ -31,8 +31,10 @@ import { getPlatformInfo } from "@/lib/platform";
 export interface DynamicWorkflowFormProps {
   workflow: WorkflowPackage;
   suggestedFolders: SuggestedFolder[];
+  prefillInputs?: Record<string, unknown> | null;
   submitting: boolean;
   platformHint?: string | null;
+  onValuesChange?: (values: Record<string, unknown>) => void;
   onCancel: () => void;
   onSubmit: (payload: StartExecutionPayload) => void;
 }
@@ -40,10 +42,20 @@ export interface DynamicWorkflowFormProps {
 function buildInitialValues(
   workflow: WorkflowPackage,
   suggestedFolders: SuggestedFolder[],
+  prefillInputs?: Record<string, unknown> | null,
 ): Record<string, unknown> {
   const initial: Record<string, unknown> = {};
   for (const field of workflow.inputSchema.fields) {
-    if (field.defaultValue !== undefined && field.defaultValue !== null) {
+    if (
+      prefillInputs &&
+      prefillInputs[field.name] !== undefined &&
+      prefillInputs[field.name] !== null
+    ) {
+      initial[field.name] = prefillInputs[field.name];
+    } else if (
+      field.defaultValue !== undefined &&
+      field.defaultValue !== null
+    ) {
       initial[field.name] = field.defaultValue;
     } else if (field.type === "BOOLEAN") {
       initial[field.name] = false;
@@ -65,18 +77,21 @@ function buildInitialValues(
 export function DynamicWorkflowForm({
   workflow,
   suggestedFolders,
+  prefillInputs = null,
   submitting,
   platformHint,
+  onValuesChange,
   onCancel,
   onSubmit,
 }: DynamicWorkflowFormProps) {
   const tauriAvailable = isTauriRuntime();
   const platform = getPlatformInfo(platformHint);
-  const workflowKey = `${workflow.id}@${workflow.version}`;
+  const prefillSignature = prefillInputs ? JSON.stringify(prefillInputs) : "";
+  const workflowKey = `${workflow.id}@${workflow.version}:${prefillSignature}`;
 
   // Ephemeral form draft state stays local in useState (Spec 0004).
   const [values, setValues] = useState<Record<string, unknown>>(() =>
-    buildInitialValues(workflow, suggestedFolders),
+    buildInitialValues(workflow, suggestedFolders, prefillInputs),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [browseError, setBrowseError] = useState<string | null>(null);
@@ -85,16 +100,20 @@ export function DynamicWorkflowForm({
   const editedFieldsRef = useRef<Set<string>>(new Set());
   const prevWorkflowKeyRef = useRef<string>(workflowKey);
 
-  // Reset form draft only when switching to a different workflow definition.
+  // Reset form draft when switching workflows or receiving fresh handoff prefill inputs.
   useEffect(() => {
     if (prevWorkflowKeyRef.current === workflowKey) return;
     prevWorkflowKeyRef.current = workflowKey;
     editedFieldsRef.current = new Set();
-    setValues(buildInitialValues(workflow, suggestedFolders));
+    setValues(buildInitialValues(workflow, suggestedFolders, prefillInputs));
     setValidationError(null);
     setBrowseError(null);
     setBrowsingField(null);
-  }, [workflowKey, workflow, suggestedFolders]);
+  }, [workflowKey, workflow, suggestedFolders, prefillInputs]);
+
+  useEffect(() => {
+    onValuesChange?.(values);
+  }, [values, onValuesChange]);
 
   // Backfill untouched empty DIRECTORY fields if suggested folders load asynchronously,
   // without ever overwriting user-typed or Browse-selected paths.

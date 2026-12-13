@@ -1,7 +1,7 @@
 # Feature Specification: Intelligent Folder & Workspace Audit
 
 - **Spec ID:** `0006`
-- **Status:** `Draft`
+- **Status:** `Implemented`
 - **Milestone:** `Milestone 6 (Audit Upgrade)`
 - **Related Docs:** [AGENTS.md](../../AGENTS.md), [product-vision.md](../../docs/product-vision.md), [high-level-architecture.md](../../docs/high-level-architecture.md)
 - **Related ADRs:** [ADR-0002](../../docs/decisions/0002-desktop-execution-engine-and-native-ipc.md), [ADR-0003](../../docs/decisions/0003-workflow-package-format-and-sqlite-persistence.md), [ADR-0004](../../docs/decisions/0004-desktop-ui-design-system.md), [ADR-0005](../../docs/decisions/0005-llm-abstraction-and-os-credential-storage.md), [ADR-0006](../../docs/decisions/0006-graalvm-aot-native-packaging.md)
@@ -12,7 +12,7 @@
 
 `workflows/folder-audit/workflow.json` was originally created in Milestone 3 as a minimal smoke-test workflow (`native.fs.list@1` → `CONDITION` → `APPROVAL` → `VERIFY`) to verify runtime primitives. When run by an end user, it only reports raw entry counts and a flat file list—providing no actionable insights and pausing unnecessarily for approval on a read-only inspection.
 
-This specification upgrades **Folder Audit** into a genuinely insightful, first-class **Hybrid (`HYBRID`, `EITHER` connectivity)** read-only workspace intelligence workflow that answers the questions users actually care about:
+This specification upgrades **Folder Audit** into a genuinely insightful, first-class **AI-Powered (`AI_POWERED`, `EITHER` connectivity, offline-first deterministic core)** read-only workspace intelligence workflow that answers the questions users actually care about:
 
 - *How healthy or cluttered is this folder?*
 - *How much disk space can I safely reclaim right now, and from what (exact duplicates, old installers, empty files, stale downloads)?*
@@ -29,9 +29,9 @@ Crucially, the workflow follows `AGENTS.md` §4 Invariant 8 (**deterministic fir
 
 ### In Scope
 1. **Upgraded Workflow Package (`workflows/folder-audit/workflow.json` v2.0.0):**
-   - `executionMode`: `HYBRID`
-   - `connectivity`: `EITHER` (offline deterministic core + optional AI executive synthesis)
-   - `reversibility`: `READ_ONLY` (or non-mutating; no rollback journal Undo button shown)
+   - `executionMode`: `AI_POWERED` (aligned with the unified two-mode taxonomy in `AGENTS.md`)
+   - `connectivity`: `EITHER` (100% offline deterministic core by default + optional AI executive synthesis)
+   - `reversibility`: `REVERSIBLE` (strictly read-only capabilities; zero mutating journal entries, so no Undo button is shown)
    - Inputs:
      - `targetDirectory` (`DIRECTORY`, required)
      - `includeSubfolders` (`BOOLEAN`, default `true`, scans up to configurable depth, max 3)
@@ -284,8 +284,8 @@ Crucially, the workflow follows `AGENTS.md` §4 Invariant 8 (**deterministic fir
 
 ---
 
-## 9. Open Questions / Deferred Decisions
+## 9. Resolved Decisions
 
-1. **Default for `includeAiInsights`:** Should AI Executive Insights default to `false` (instant zero-token offline audit by default, opt-in toggle per run) or automatically default to `true` when the user has already configured an active LLM model? *(Recommendation: default `false` in the workflow schema so it is always fast and predictable, with a clear one-click toggle + info hint when a model is configured.)*
-2. **Existing Milestone 3 runtime smoke tests:** Some backend unit tests in `services/orchestrator` currently test `APPROVAL` pause/resume using `folder-audit`. Moving that minimal approval smoke test to a dedicated test fixture JSON in `src/test/resources/` keeps unit tests clean while letting `folder-audit` drop its unnecessary read-only approval pause. Confirm this is acceptable.
-3. **Exporting reports to disk vs. Clipboard Copy:** Should v1 of the upgraded UI ship with **Copy Markdown Summary** (zero write permissions needed) and defer saving `.md`/`.json` audit reports to disk, or also support saving a report file via Tauri save dialog?
+1. **Default for `includeAiInsights`:** Defaults to `false` for instant 100% offline deterministic audits with zero LLM calls and zero biometric unlock prompt; users can opt in per run via the toggle (with `SensitiveContentRedactor` Privacy Shield redacting credentials/IDs/code locally).
+2. **Existing Milestone 3 runtime smoke tests:** Moved the minimal `APPROVAL` / `CONDITION` / `native.fs.list@1` smoke fixture to `services/orchestrator/src/test/resources/test-workflows/approval-smoke/workflow.json` so all runtime state-machine tests remain green while `folder-audit` v2.0.0 drops its unnecessary read-only approval pause.
+3. **Exporting reports:** Shipped with 1-click **Copy Report** (structured Markdown clipboard export, requiring zero extra filesystem write permissions). Saving report files to disk remains deferred.

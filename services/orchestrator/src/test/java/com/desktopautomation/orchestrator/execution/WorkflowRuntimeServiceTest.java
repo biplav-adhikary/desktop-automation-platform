@@ -161,13 +161,15 @@ class WorkflowRuntimeServiceTest {
     void resetStubState() {
         simulatePermissionDenied.set(false);
         nativeInvokeCount.set(0);
+        packageLoader.loadFromDirectory(
+                Path.of("src/test/resources/test-workflows").toAbsolutePath(), null);
     }
 
     @Test
     void runsFolderAuditThroughApprovalAndVerifyToSucceeded() {
         StartExecutionRequest req =
                 new StartExecutionRequest(
-                        "folder-audit",
+                        "approval-smoke",
                         null,
                         Map.of("targetDirectory", "/tmp/audit-demo", "requireConfirmation", true),
                         new InvocationScope(List.of(), List.of("/tmp/audit-demo")),
@@ -217,7 +219,7 @@ class WorkflowRuntimeServiceTest {
                 runtimeService.startExecution(
                         "default",
                         new StartExecutionRequest(
-                                "folder-audit",
+                                "approval-smoke",
                                 null,
                                 Map.of("targetDirectory", "/tmp/audit-demo"),
                                 new InvocationScope(List.of(), List.of("/tmp/audit-demo")),
@@ -240,7 +242,7 @@ class WorkflowRuntimeServiceTest {
                 runtimeService.startExecution(
                         "default",
                         new StartExecutionRequest(
-                                "folder-audit",
+                                "approval-smoke",
                                 null,
                                 Map.of(
                                         "targetDirectory",
@@ -259,7 +261,7 @@ class WorkflowRuntimeServiceTest {
                 runtimeService.startExecution(
                         "default",
                         new StartExecutionRequest(
-                                "folder-audit", null, Map.of(), InvocationScope.empty(), false));
+                                "approval-smoke", null, Map.of(), InvocationScope.empty(), false));
         assertEquals(ExecutionState.FAILED, invalid.state());
         assertEquals("INVALID_INPUT", invalid.error().get("code"));
 
@@ -269,7 +271,7 @@ class WorkflowRuntimeServiceTest {
                         runtimeService.startExecution(
                                 "default",
                                 new StartExecutionRequest(
-                                        "folder-audit",
+                                        "approval-smoke",
                                         null,
                                         Map.of("targetDirectory", "/etc/secrets"),
                                         new InvocationScope(List.of(), List.of("/tmp/audit-demo")),
@@ -283,7 +285,7 @@ class WorkflowRuntimeServiceTest {
                 runtimeService.startExecution(
                         "default",
                         new StartExecutionRequest(
-                                "folder-audit",
+                                "approval-smoke",
                                 null,
                                 Map.of(
                                         "targetDirectory",
@@ -309,7 +311,7 @@ class WorkflowRuntimeServiceTest {
                 new ExecutionRecord(
                         "exec_crashed_1",
                         "default",
-                        "folder-audit",
+                        "approval-smoke",
                         "1.0.0",
                         ExecutionState.RUNNING,
                         Map.of("targetDirectory", "/tmp/audit-demo", "requireConfirmation", false),
@@ -355,7 +357,7 @@ class WorkflowRuntimeServiceTest {
                 runtimeService.startExecution(
                         "default",
                         new StartExecutionRequest(
-                                "folder-audit",
+                                "approval-smoke",
                                 null,
                                 Map.of(
                                         "targetDirectory",

@@ -20,7 +20,7 @@ Workflows use concise, outcome-oriented `category` slugs for catalogue discovery
 
 ## Packages
 
-- `folder-audit/` (`insights`) — Deterministic, read-only smoke workflow exercising `native.fs.list@1`, `CONDITION`, `APPROVAL`, and `VERIFY`.
+- `folder-audit/` (`insights`, v2.0.0) — Read-only Workspace Intelligence Audit combining a 100% offline deterministic engine (Health Score, reclaimable space, SHA-256 duplicate clusters, storage hotspots, subfolder rollups, hygiene/privacy alerts, version-sprawl detection, and 1-click workflow handoffs) with optional Privacy-Shielded AI Executive Insights.
 - `workspace-organizer/` (`cleanup`) — Smart deterministic file organizer extracting multi-signal tags, detecting SHA-256 duplicates, presenting an interactive `OrganizationPlan` preview, and executing reversible moves with conflict-safe rollback.
 - `ai-folder-organizer/` (`cleanup`) — AI-powered folder organizer combining a local Privacy Shield, user ignore patterns, conversational folder-structure refinement, opt-in renaming, and deterministic reversible moves.
 - `document-finder/` (`documents`) — AI-powered natural-language document & screenshot finder combining local PDF/Office/Apple Vision OCR extraction, framework-isolated `StepType.LLM` ranking, and deterministic post-LLM citation verification.

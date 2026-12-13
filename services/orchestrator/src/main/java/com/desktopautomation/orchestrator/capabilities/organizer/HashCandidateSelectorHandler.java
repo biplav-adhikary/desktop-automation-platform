@@ -56,7 +56,9 @@ public class HashCandidateSelectorHandler implements LocalCapabilityHandler {
             if (!(pathObj instanceof String path) || path.isBlank()) {
                 continue;
             }
-            inspectPaths.add(path);
+            if (inspectPaths.size() < 500) {
+                inspectPaths.add(path);
+            }
 
             long sizeBytes = asLong(entry.get("sizeBytes"));
             if (deduplicate && sizeBytes > 0) {
@@ -64,10 +66,25 @@ public class HashCandidateSelectorHandler implements LocalCapabilityHandler {
             }
         }
 
+        // Prioritize largest size collisions first so the 500-path native hash batch maximizes
+        // reclaimable space discovery on very large directories.
+        List<Map.Entry<Long, List<String>>> collisionGroups =
+                pathsBySize.entrySet().stream()
+                        .filter(e -> e.getValue().size() >= 2)
+                        .sorted((a, b) -> Long.compare(b.getKey(), a.getKey()))
+                        .toList();
+
         List<String> candidatePaths = new ArrayList<>();
-        for (List<String> group : pathsBySize.values()) {
-            if (group.size() >= 2) {
+        for (Map.Entry<Long, List<String>> groupEntry : collisionGroups) {
+            List<String> group = groupEntry.getValue();
+            if (candidatePaths.size() + group.size() <= 500) {
                 candidatePaths.addAll(group);
+            } else if (candidatePaths.size() + 2 <= 500) {
+                int remaining = 500 - candidatePaths.size();
+                candidatePaths.addAll(group.subList(0, remaining));
+                break;
+            } else {
+                break;
             }
         }
 

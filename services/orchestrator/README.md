@@ -26,6 +26,7 @@ Organized as **Domain -> Sub-domain (Vertical Slice) -> Technical Role** (`api/`
   - `capabilities/organizer/` (`model/`) — Deterministic multi-signal file classifier (`DeterministicFileTagger`), size-collision candidate selector, reusable `OrganizationPlan` planner (`WorkspaceOrganizerPlanHandler`), shared `OrganizationPathSafety` (nested path validation, extension-preserving renames, `" {number}"` collision resolution), and fault-tolerant batch executor (`ApplyOrganizationPlanHandler`).
   - `capabilities/aiorganizer/` (`model/`) — Hybrid AI Folder Organizer capability pack: `IgnorePatternMatcher`, local Privacy Shield (`SensitiveContentRedactor`), target selector & context builder (`compute.ai_organizer.*`), deterministic `AiOrganizationPlanCompiler`, and conversational `AiOrganizationPlanRefiner` implementing `PlanRefinerPort`.
   - `capabilities/finder/` — AI-powered Document Finder local compute handlers (`select_targets`, `prepare`, `verify`).
+  - `capabilities/audit/` (`model/`) — Intelligent Folder & Workspace Audit local compute handlers (`compute.folder_audit.analyze@1`, `compute.folder_audit.prepare_ai@1`, `compute.folder_audit.verify_ai@1`), reusing `DeterministicFileTagger` and `SensitiveContentRedactor`.
 - Does **not** call operating-system APIs directly for workflow side effects; all desktop/filesystem operations pass through defined IPC/capability contracts to the Rust native layer.
 
 ## Key Environment Variables

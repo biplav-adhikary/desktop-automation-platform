@@ -231,6 +231,159 @@ export interface DocumentSearchResult {
   }>;
 }
 
+export interface FolderAuditHealthDeduction {
+  code: string;
+  points: number;
+  summary: string;
+}
+
+export interface FolderAuditHealth {
+  score: number;
+  grade: "HEALTHY" | "NEEDS_CLEANUP" | "CLUTTERED" | "HIGH_WASTE" | string;
+  headline: string;
+  deductions: FolderAuditHealthDeduction[];
+}
+
+export interface FolderAuditSummary {
+  totalEntries: number;
+  regularFiles: number;
+  subfolders: number;
+  totalBytes: number;
+  reclaimableBytes: number;
+  duplicateFilesCount: number;
+  duplicateWastedBytes: number;
+  staleFilesCount: number;
+  staleBytes: number;
+  hygieneAlertsCount: number;
+  highSeverityAlertsCount: number;
+  versionSprawlGroupsCount: number;
+}
+
+export interface FolderAuditCategoryItem {
+  category: string;
+  fileCount: number;
+  totalBytes: number;
+  percentOfBytes: number;
+}
+
+export interface FolderAuditLargestFile {
+  path: string;
+  relativePath: string;
+  name: string;
+  category: string;
+  sizeBytes: number;
+  percentOfBytes: number;
+  ageDays: number;
+}
+
+export interface FolderAuditSubfolderItem {
+  relativePath: string;
+  fileCount: number;
+  totalBytes: number;
+  percentOfBytes: number;
+}
+
+export interface FolderAuditAgeBucket {
+  bucket: string;
+  label: string;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface FolderAuditDuplicateCluster {
+  sha256Prefix: string;
+  canonicalPath: string;
+  canonicalName: string;
+  duplicatePaths: string[];
+  fileSizeBytes: number;
+  wastedBytes: number;
+}
+
+export interface FolderAuditFinding {
+  id: string;
+  severity: "HIGH" | "MEDIUM" | "INFO" | string;
+  code: string;
+  title: string;
+  detail: string;
+  paths: string[];
+}
+
+export interface FolderAuditVersionSprawlFile {
+  path: string;
+  relativePath: string;
+  name: string;
+  sizeBytes: number;
+  ageDays: number;
+}
+
+export interface FolderAuditVersionSprawlGroup {
+  baseStem: string;
+  files: FolderAuditVersionSprawlFile[];
+}
+
+export interface FolderAuditRecommendation {
+  id: string;
+  priority: "HIGH" | "MEDIUM" | "INFO" | string;
+  title: string;
+  impactSummary: string;
+  actionType: "HANDOFF_WORKFLOW" | "INSPECT_TAB" | string;
+  targetWorkflowId?: string | null;
+  prefillInputs?: Record<string, unknown> | null;
+}
+
+export interface FolderAuditFileItem {
+  path: string;
+  relativePath: string;
+  name: string;
+  category: string;
+  sizeBytes: number;
+  ageDays: number;
+  isDuplicate: boolean;
+  hasAlert: boolean;
+}
+
+export interface FolderAuditReport {
+  reportId: string;
+  rootDirectory: string;
+  scannedAt: string;
+  staleThresholdDays: number;
+  scanTruncated: boolean;
+  filesTruncated: boolean;
+  health: FolderAuditHealth;
+  summary: FolderAuditSummary;
+  categoryBreakdown: FolderAuditCategoryItem[];
+  largestFiles: FolderAuditLargestFile[];
+  subfolderRollup: FolderAuditSubfolderItem[];
+  ageDistribution: FolderAuditAgeBucket[];
+  duplicateClusters: FolderAuditDuplicateCluster[];
+  findings: FolderAuditFinding[];
+  versionSprawlGroups: FolderAuditVersionSprawlGroup[];
+  recommendations: FolderAuditRecommendation[];
+  files: FolderAuditFileItem[];
+}
+
+export interface FolderAuditVersionSprawlAdvice {
+  groupLabel: string;
+  recommendedKeepPath: string;
+  recommendedKeepName: string;
+  reviewPaths: string[];
+  rationale: string;
+}
+
+export interface AiAuditBrief {
+  generated: boolean;
+  providerId: string;
+  modelId: string;
+  locality: "CLOUD" | "LOCAL" | string;
+  executiveSummary: string;
+  workspaceThemes: string[];
+  versionSprawlAdvice: FolderAuditVersionSprawlAdvice[];
+  cleanupRecommendations: string[];
+  suggestedFolderStrategy: string;
+  droppedInvalidCitations: number;
+  redactedFilesCount: number;
+}
+
 export interface ExecutionResponse {
   id: string;
   profileId: string;

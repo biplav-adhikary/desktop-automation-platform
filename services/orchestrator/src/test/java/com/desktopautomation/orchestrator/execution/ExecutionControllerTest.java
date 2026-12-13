@@ -8,12 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.desktopautomation.orchestrator.platform.profile.ProfileRepository;
 import com.desktopautomation.orchestrator.platform.profile.ProfileResolver;
 import com.desktopautomation.orchestrator.platform.security.LocalBoundaryFilter;
+import com.desktopautomation.orchestrator.workflow.domain.WorkflowPackageLoader;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ class ExecutionControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private ProfileRepository profileRepository;
+    @Autowired private WorkflowPackageLoader packageLoader;
 
     @BeforeAll
     static void startStubServer() throws IOException {
@@ -110,6 +113,8 @@ class ExecutionControllerTest {
     @Test
     void enforcesWorkflowDiscoveryApprovalFlowAndCrossProfileIsolation() throws Exception {
         profileRepository.create("work", "Work Profile", false);
+        packageLoader.loadFromDirectory(
+                Path.of("src/test/resources/test-workflows").toAbsolutePath(), null);
 
         mockMvc.perform(
                         get("/api/v1/workflows")
@@ -130,7 +135,7 @@ class ExecutionControllerTest {
                                         .content(
                                                 """
                                                 {
-                                                  "workflowId": "folder-audit",
+                                                  "workflowId": "approval-smoke",
                                                   "inputs": {
                                                     "targetDirectory": "/tmp/audit-api",
                                                     "requireConfirmation": true
@@ -210,7 +215,7 @@ class ExecutionControllerTest {
                                 .content(
                                         """
                                         {
-                                          "workflowId": "folder-audit",
+                                          "workflowId": "approval-smoke",
                                           "inputs": { "targetDirectory": "/tmp/audit-api" },
                                           "grantedScope": { "allowedPaths": [], "allowedAppBundleIds": [] },
                                           "allowVisualControl": false
