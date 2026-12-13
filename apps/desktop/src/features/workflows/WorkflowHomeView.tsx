@@ -10,7 +10,6 @@ import {
 import { useMemo } from "react";
 import type { ExecutionResponse, WorkflowSummary } from "@/api/workflowClient";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import {
   formatCategory,
@@ -55,18 +54,37 @@ export function WorkflowHomeView({
   );
   const highlightedRun = pendingApprovalRun ?? runningRun;
 
-  const matchesMode = (wf: WorkflowSummary) => {
-    if (modeFilter === "ALL") return true;
-    if (modeFilter === "DETERMINISTIC") {
-      return wf.executionMode === "DETERMINISTIC";
+  const modeCounts = useMemo(() => {
+    let deterministic = 0;
+    let aiPowered = 0;
+    for (const wf of workflows) {
+      if (isAiExecutionMode(wf.executionMode)) {
+        aiPowered += 1;
+      } else {
+        deterministic += 1;
+      }
     }
-    return isAiExecutionMode(wf.executionMode);
-  };
+    return {
+      all: workflows.length,
+      deterministic,
+      aiPowered,
+    };
+  }, [workflows]);
 
-  // Build ordered domain category chips from loaded workflows (respecting active mode tab).
+  const modeFilteredWorkflows = useMemo(() => {
+    return workflows.filter((wf) => {
+      if (modeFilter === "ALL") return true;
+      if (modeFilter === "DETERMINISTIC") {
+        return wf.executionMode === "DETERMINISTIC";
+      }
+      return isAiExecutionMode(wf.executionMode);
+    });
+  }, [workflows, modeFilter]);
+
+  // Build ordered domain category chips respecting the active mode filter.
   const categoryBuckets = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const wf of workflows) {
+    for (const wf of modeFilteredWorkflows) {
       const slug = (wf.category || "general").trim().toLowerCase();
       counts.set(slug, (counts.get(slug) ?? 0) + 1);
     }
@@ -80,15 +98,42 @@ export function WorkflowHomeView({
         label: formatCategory(slug),
         count,
       }));
-  }, [workflows]);
+  }, [modeFilteredWorkflows]);
 
-  const filteredWorkflows = workflows.filter((wf) => {
-    const modeMatch = matchesMode(wf);
-    const slug = (wf.category || "general").trim().toLowerCase();
-    const categoryMatch =
-      categoryFilter === "ALL" || slug === categoryFilter.toLowerCase();
-    return modeMatch && categoryMatch;
-  });
+  const effectiveCategoryFilter =
+    categoryFilter === "ALL" ||
+    categoryBuckets.some((b) => b.slug === categoryFilter.trim().toLowerCase())
+      ? categoryFilter
+      : "ALL";
+
+  const filteredWorkflows = useMemo(() => {
+    return modeFilteredWorkflows.filter((wf) => {
+      const slug = (wf.category || "general").trim().toLowerCase();
+      return (
+        effectiveCategoryFilter === "ALL" ||
+        slug === effectiveCategoryFilter.toLowerCase()
+      );
+    });
+  }, [modeFilteredWorkflows, effectiveCategoryFilter]);
+
+  const handleSelectMode = (nextMode: ModeFilter) => {
+    setModeFilter(nextMode);
+    if (categoryFilter !== "ALL") {
+      const hasCategoryInMode = workflows.some((wf) => {
+        const modeOk =
+          nextMode === "ALL"
+            ? true
+            : nextMode === "DETERMINISTIC"
+              ? wf.executionMode === "DETERMINISTIC"
+              : isAiExecutionMode(wf.executionMode);
+        const slug = (wf.category || "general").trim().toLowerCase();
+        return modeOk && slug === categoryFilter.toLowerCase();
+      });
+      if (!hasCategoryInMode) {
+        setCategoryFilter("ALL");
+      }
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6 sm:p-8">
@@ -116,16 +161,48 @@ export function WorkflowHomeView({
             </kbd>
           </button>
 
-          <Tabs
-            value={modeFilter}
-            onValueChange={(value) => setModeFilter(value as ModeFilter)}
+          <div
+            role="group"
+            aria-label="Filter workflows by type"
+            className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-1"
           >
-            <TabsList aria-label="Filter workflows by type">
-              <TabsTrigger value="ALL">All</TabsTrigger>
-              <TabsTrigger value="DETERMINISTIC">Rule-Based</TabsTrigger>
-              <TabsTrigger value="AI_POWERED">AI-Powered</TabsTrigger>
-            </TabsList>
-          </Tabs>
+            {(
+              [
+                { value: "ALL", label: "All", count: modeCounts.all },
+                {
+                  value: "DETERMINISTIC",
+                  label: "Rule-Based",
+                  count: modeCounts.deterministic,
+                },
+                {
+                  value: "AI_POWERED",
+                  label: "AI-Powered",
+                  count: modeCounts.aiPowered,
+                },
+              ] as const
+            ).map((option) => {
+              const active = modeFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectMode(option.value)}
+                  className={cn(
+                    "inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]",
+                    active
+                      ? "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[var(--shadow-control)]"
+                      : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  <span>{option.label}</span>
+                  <span className="font-mono text-[10px] opacity-70 tabular-nums">
+                    {option.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -138,11 +215,11 @@ export function WorkflowHomeView({
         >
           <button
             type="button"
-            aria-pressed={categoryFilter === "ALL"}
+            aria-pressed={effectiveCategoryFilter === "ALL"}
             onClick={() => setCategoryFilter("ALL")}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer",
-              categoryFilter === "ALL"
+              effectiveCategoryFilter === "ALL"
                 ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-primary-hover)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]",
             )}
@@ -150,13 +227,13 @@ export function WorkflowHomeView({
             <LayoutGrid className="h-3.5 w-3.5" />
             <span>All Topics</span>
             <span className="font-mono text-[10px] opacity-75">
-              {workflows.length}
+              {modeFilteredWorkflows.length}
             </span>
           </button>
 
           {categoryBuckets.map((bucket) => {
             const Icon = getCategoryIcon(bucket.slug);
-            const active = categoryFilter === bucket.slug;
+            const active = effectiveCategoryFilter === bucket.slug;
             return (
               <button
                 key={bucket.slug}
@@ -305,7 +382,7 @@ export function WorkflowHomeView({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
           {filteredWorkflows.map((wf, index) => (
             <motion.div
-              key={wf.id}
+              key={`${wf.id}@${wf.version}`}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{
