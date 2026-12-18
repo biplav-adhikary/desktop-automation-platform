@@ -152,6 +152,7 @@ async function main() {
       "workspace-organizer",
       "document-finder",
       "ai-folder-organizer",
+      "compare-and-decide",
     ];
     const missing = expected.filter((id) => !ids.has(id));
     if (missing.length > 0) {

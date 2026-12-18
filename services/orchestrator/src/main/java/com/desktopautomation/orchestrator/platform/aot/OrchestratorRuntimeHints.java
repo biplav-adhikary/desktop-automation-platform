@@ -5,6 +5,11 @@ import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanDif
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.PlanRefinementResponse;
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.RedactionResult;
 import com.desktopautomation.orchestrator.capabilities.audit.model.FolderAuditReport;
+import com.desktopautomation.orchestrator.capabilities.compare.HtmlReportSanitizer;
+import com.desktopautomation.orchestrator.capabilities.compare.model.ComparisonReport;
+import com.desktopautomation.orchestrator.capabilities.compare.model.ComparisonSourceMeta;
+import com.desktopautomation.orchestrator.capabilities.compare.model.ReportConversationTurn;
+import com.desktopautomation.orchestrator.capabilities.compare.model.ReportRevision;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.ConfidenceLevel;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.FileTag;
 import com.desktopautomation.orchestrator.capabilities.organizer.model.OrganizationAction;
@@ -13,7 +18,10 @@ import com.desktopautomation.orchestrator.capabilities.organizer.model.PlannedFi
 import com.desktopautomation.orchestrator.capabilities.organizer.model.ProposedFolderNode;
 import com.desktopautomation.orchestrator.diagnostics.LoggingConfigResponse;
 import com.desktopautomation.orchestrator.diagnostics.UpdateLoggingConfigRequest;
+import com.desktopautomation.orchestrator.engine.api.CaptureWindowSnapshotRequest;
 import com.desktopautomation.orchestrator.engine.api.EngineStatusResponse;
+import com.desktopautomation.orchestrator.engine.api.ObservableWindowSummary;
+import com.desktopautomation.orchestrator.engine.api.WindowSnapshotSummary;
 import com.desktopautomation.orchestrator.engine.domain.ActionVerifier;
 import com.desktopautomation.orchestrator.engine.domain.ExecutionEvent;
 import com.desktopautomation.orchestrator.engine.domain.ExecutionStrategySelector;
@@ -65,6 +73,7 @@ import com.desktopautomation.orchestrator.workflow.model.ConnectivityRequirement
 import com.desktopautomation.orchestrator.workflow.model.ExecutionMode;
 import com.desktopautomation.orchestrator.workflow.model.InputFieldDefinition;
 import com.desktopautomation.orchestrator.workflow.model.InputFieldType;
+import com.desktopautomation.orchestrator.workflow.model.InputPageDefinition;
 import com.desktopautomation.orchestrator.workflow.model.InputSchema;
 import com.desktopautomation.orchestrator.workflow.model.ReversibilityClass;
 import com.desktopautomation.orchestrator.workflow.model.StepType;
@@ -91,7 +100,10 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
     private static final Class<?>[] JSON_BOUND_TYPES = {
         ActionVerifier.VerificationResult.class,
         ApiErrorResponse.class,
+        CaptureWindowSnapshotRequest.class,
         EngineStatusResponse.class,
+        ObservableWindowSummary.class,
+        WindowSnapshotSummary.class,
         ExecutionEvent.class,
         ExecutionStrategySelector.CandidateCapability.class,
         ExecutionStrategySelector.OsPermissionSnapshot.class,
@@ -148,6 +160,11 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         FolderAuditReport.AuditedFileItem.class,
         FolderAuditReport.AiAuditBrief.class,
         FolderAuditReport.VersionSprawlAdvice.class,
+        ComparisonSourceMeta.class,
+        ComparisonReport.class,
+        ReportConversationTurn.class,
+        ReportRevision.class,
+        HtmlReportSanitizer.SanitizedHtmlResult.class,
         FileTag.class,
         OrganizationAction.class,
         OrganizationPlan.class,
@@ -172,6 +189,7 @@ public class OrchestratorRuntimeHints implements RuntimeHintsRegistrar {
         ExecutionMode.class,
         InputFieldDefinition.class,
         InputFieldType.class,
+        InputPageDefinition.class,
         InputSchema.class,
         ReversibilityClass.class,
         StepType.class,

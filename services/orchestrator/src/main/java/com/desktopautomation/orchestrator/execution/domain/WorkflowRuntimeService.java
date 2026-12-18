@@ -3,6 +3,7 @@ package com.desktopautomation.orchestrator.execution.domain;
 import com.desktopautomation.orchestrator.engine.domain.CapabilityPolicyValidator;
 import com.desktopautomation.orchestrator.engine.domain.DesktopExecutionEngine;
 import com.desktopautomation.orchestrator.engine.domain.InteractionConstraints;
+import com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy;
 import com.desktopautomation.orchestrator.execution.api.ApprovalDecisionRequest;
 import com.desktopautomation.orchestrator.execution.api.ExecutionResponse;
 import com.desktopautomation.orchestrator.execution.api.StartExecutionRequest;
@@ -65,6 +66,7 @@ public class WorkflowRuntimeService {
     private static final Logger log = LoggerFactory.getLogger(WorkflowRuntimeService.class);
     private static final int MAX_STEPS_PER_EXECUTION = 100;
     private static final int MAX_PLAN_REFINEMENT_TURNS = 12;
+    private static final int MAX_REPORT_REFINEMENT_TURNS = 6;
     private static final int MAX_REFINEMENT_INSTRUCTION_CHARS = 1_000;
 
     private final WorkflowCatalogService workflowCatalog;
@@ -81,6 +83,7 @@ public class WorkflowRuntimeService {
     private final TemplateResolver templateResolver;
     private final TransactionTemplate transactionTemplate;
     private final Map<String, PlanRefinerPort> planRefiners;
+    private final Map<String, ReportRefinerPort> reportRefiners;
 
     private final ConcurrentHashMap<String, ControlSignal> activeSignals =
             new ConcurrentHashMap<>();
@@ -100,7 +103,8 @@ public class WorkflowRuntimeService {
             ModelGateway modelGateway,
             TemplateResolver templateResolver,
             TransactionTemplate transactionTemplate,
-            List<PlanRefinerPort> planRefinerPorts) {
+            List<PlanRefinerPort> planRefinerPorts,
+            List<ReportRefinerPort> reportRefinerPorts) {
         this.workflowCatalog = workflowCatalog;
         this.workflowValidator = workflowValidator;
         this.executionRepository = executionRepository;
@@ -121,6 +125,13 @@ public class WorkflowRuntimeService {
             }
         }
         this.planRefiners = Map.copyOf(refinerMap);
+        Map<String, ReportRefinerPort> reportRefinerMap = new LinkedHashMap<>();
+        if (reportRefinerPorts != null) {
+            for (ReportRefinerPort port : reportRefinerPorts) {
+                reportRefinerMap.put(port.workflowId(), port);
+            }
+        }
+        this.reportRefiners = Map.copyOf(reportRefinerMap);
     }
 
     @PreDestroy
@@ -638,6 +649,98 @@ public class WorkflowRuntimeService {
         return refined.responsePayload();
     }
 
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> refineExecutionReport(
+            String profileId, String executionId, String rawInstruction) {
+        if (rawInstruction == null || rawInstruction.isBlank()) {
+            throw new IllegalArgumentException("Refinement instruction is required.");
+        }
+        String instruction = rawInstruction.trim();
+        if (instruction.length() > MAX_REFINEMENT_INSTRUCTION_CHARS) {
+            throw new IllegalArgumentException(
+                    "Refinement instruction must be at most "
+                            + MAX_REFINEMENT_INSTRUCTION_CHARS
+                            + " characters.");
+        }
+
+        ExecutionRecord record = requireExecution(profileId, executionId);
+        if (record.state() != ExecutionState.SUCCEEDED) {
+            throw new ConflictException(
+                    "Report refinement is only available after an execution has SUCCEEDED"
+                            + " (current: "
+                            + record.state()
+                            + ").");
+        }
+
+        ReportRefinerPort refiner = reportRefiners.get(record.workflowId());
+        if (refiner == null) {
+            throw new ConflictException(
+                    "No report refiner is registered for workflow '" + record.workflowId() + "'.");
+        }
+
+        Map<String, Object> summaryCopy =
+                record.summary() == null
+                        ? new LinkedHashMap<>()
+                        : new LinkedHashMap<>(record.summary());
+        Map<String, Object> currentReport =
+                summaryCopy.get("comparisonReport") instanceof Map<?, ?> m
+                        ? (Map<String, Object>) m
+                        : Map.of();
+        int currentTurns = currentReport.get("turnCount") instanceof Number n ? n.intValue() : 0;
+        if (currentTurns >= MAX_REPORT_REFINEMENT_TURNS) {
+            throw new ConflictException(
+                    "Maximum follow-up refinement turns ("
+                            + MAX_REPORT_REFINEMENT_TURNS
+                            + ") reached for this comparison report.");
+        }
+
+        Map<String, Object> checkpointCopy = copyCheckpoint(record.checkpoint());
+        Map<String, Object> stepsMap = getMutableStepsMap(checkpointCopy);
+
+        ReportRefinerPort.ReportRefinementOutput refined =
+                refiner.refine(
+                        new ReportRefinerPort.ReportRefinementInput(
+                                profileId,
+                                executionId,
+                                instruction,
+                                record.inputs(),
+                                stepsMap,
+                                summaryCopy,
+                                currentTurns + 1,
+                                MAX_REPORT_REFINEMENT_TURNS));
+
+        Map<String, Object> verifyStep =
+                stepsMap.get("verify_and_sanitize") instanceof Map<?, ?> existingStep
+                        ? new LinkedHashMap<>((Map<String, Object>) existingStep)
+                        : new LinkedHashMap<>();
+        verifyStep.put("result", refined.updatedReport());
+        stepsMap.put("verify_and_sanitize", verifyStep);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            executionRepository.updateStateAndCheckpoint(
+                    profileId,
+                    executionId,
+                    ExecutionState.SUCCEEDED,
+                    record.currentStepId(),
+                    record.inputs(),
+                    record.scope(),
+                    checkpointCopy,
+                    refined.updatedSummary(),
+                    null,
+                    record.completedAt());
+            eventRepository.append(
+                    profileId,
+                    executionId,
+                    ExecutionState.SUCCEEDED,
+                    "REPORT_REFINED",
+                    refined.eventMessage(),
+                    null,
+                    refined.eventDetails());
+        });
+
+        return refined.updatedReport();
+    }
+
     private void driveExecutionSafely(ExecutionRecord running, WorkflowPackage workflow) {
         try {
             driveExecution(running, workflow);
@@ -883,6 +986,10 @@ public class WorkflowRuntimeService {
             if (stepsCompleted.get("verify_ai_brief") instanceof Map<?, ?> briefStep
                     && briefStep.get("result") instanceof Map<?, ?> aiBrief) {
                 summary.put("aiAuditBrief", aiBrief);
+            }
+            if (stepsCompleted.get("verify_and_sanitize") instanceof Map<?, ?> compareStep
+                    && compareStep.get("result") instanceof Map<?, ?> comparisonReport) {
+                summary.put("comparisonReport", comparisonReport);
             }
 
             ExecutionRecord finalSnap = current;
@@ -1408,7 +1515,9 @@ public class WorkflowRuntimeService {
         }
         if (capabilityId.startsWith("native.ax.")) {
             EffectClass effect =
-                    capabilityId.contains("tree") || capabilityId.contains("find")
+                    capabilityId.contains("inspect")
+                                    || capabilityId.contains("tree")
+                                    || capabilityId.contains("find")
                             ? EffectClass.READ
                             : EffectClass.ACT;
             return new CapabilityDescriptor(
@@ -1450,10 +1559,12 @@ public class WorkflowRuntimeService {
         }
 
         List<String> workflowBundles = workflow.interactionConstraints().allowedAppBundleIds();
+        List<String> safeGrantedBundles =
+                safeGranted.allowedAppBundleIds().stream()
+                        .filter(b -> !WindowObservationPolicy.isHardExcludedBundle(b))
+                        .toList();
         List<String> effectiveBundles =
-                safeGranted.allowedAppBundleIds().isEmpty()
-                        ? workflowBundles
-                        : safeGranted.allowedAppBundleIds();
+                safeGrantedBundles.isEmpty() ? workflowBundles : safeGrantedBundles;
 
         return new InvocationScope(effectiveBundles, effectivePaths);
     }
@@ -1475,6 +1586,12 @@ public class WorkflowRuntimeService {
             Object val = inputs.get(field);
             if (val instanceof String s && !s.isBlank()) {
                 paths.add(s.trim());
+            } else if (val instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof String s && !s.isBlank()) {
+                        paths.add(s.trim());
+                    }
+                }
             }
         }
         return paths;
