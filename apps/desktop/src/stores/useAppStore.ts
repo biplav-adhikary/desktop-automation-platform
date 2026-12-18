@@ -65,6 +65,8 @@ export interface AppStoreState {
   sidebarCollapsed: boolean;
   onboardingCompleted: boolean;
   onboardingDismissedAt: string | null;
+  snapDelaySeconds: number;
+  snapFeedbackEnabled: boolean;
 
   // Ephemeral UI / chrome state
   activeView: AppNavView;
@@ -84,6 +86,8 @@ export interface AppStoreState {
   toggleSidebar: () => void;
   completeOnboarding: () => void;
   replayOnboarding: () => void;
+  setSnapDelaySeconds: (seconds: number) => void;
+  setSnapFeedbackEnabled: (enabled: boolean) => void;
   setActiveView: (view: AppNavView) => void;
   openWorkflowConfig: (
     workflowId: string,
@@ -105,6 +109,8 @@ export const INITIAL_APP_STORE_STATE = {
   sidebarCollapsed: false,
   onboardingCompleted: false,
   onboardingDismissedAt: null as string | null,
+  snapDelaySeconds: 3,
+  snapFeedbackEnabled: true,
   activeView: "home" as AppNavView,
   selectedWorkflowId: null as string | null,
   workflowPrefillInputs: null as Record<string, unknown> | null,
@@ -139,6 +145,12 @@ export const useAppStore = create<AppStoreState>()(
           onboardingCompleted: false,
           commandPaletteOpen: false,
         }),
+      setSnapDelaySeconds: (seconds) =>
+        set({
+          snapDelaySeconds: Math.max(2, Math.min(15, Math.round(seconds))),
+        }),
+      setSnapFeedbackEnabled: (snapFeedbackEnabled) =>
+        set({ snapFeedbackEnabled }),
 
       setActiveView: (activeView) => set({ activeView }),
       openWorkflowConfig: (workflowId, prefillInputs = null) =>
@@ -170,6 +182,8 @@ export const useAppStore = create<AppStoreState>()(
         sidebarCollapsed: state.sidebarCollapsed,
         onboardingCompleted: state.onboardingCompleted,
         onboardingDismissedAt: state.onboardingDismissedAt,
+        snapDelaySeconds: state.snapDelaySeconds,
+        snapFeedbackEnabled: state.snapFeedbackEnabled,
       }),
     },
   ),

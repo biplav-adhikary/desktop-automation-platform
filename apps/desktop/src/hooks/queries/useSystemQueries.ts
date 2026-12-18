@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  captureWindowAxSnapshot,
   checkBackendHealth,
+  deleteWindowSnapshot,
   getDiagnosticsStatus,
   getEngineStatus,
   interruptControlLock,
+  listObservableWindows,
   openLogsFolder,
   restartBackend,
   setDiagnosticLogging,
+  type CaptureWindowSnapshotRequest,
 } from "@/api/backendClient";
 import { queryKeys } from "@/lib/queryClient";
 import { useAppStore } from "@/stores/useAppStore";
@@ -17,6 +21,28 @@ export function useEngineStatusQuery(enabled: boolean) {
     queryFn: getEngineStatus,
     enabled,
     staleTime: 15_000,
+  });
+}
+
+export function useObservableWindowsQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.observableWindows,
+    queryFn: listObservableWindows,
+    enabled,
+    staleTime: 5_000,
+  });
+}
+
+export function useCaptureWindowSnapshotMutation() {
+  return useMutation({
+    mutationFn: (request: CaptureWindowSnapshotRequest = {}) =>
+      captureWindowAxSnapshot(request),
+  });
+}
+
+export function useDeleteWindowSnapshotMutation() {
+  return useMutation({
+    mutationFn: (snapshotId: string) => deleteWindowSnapshot(snapshotId),
   });
 }
 

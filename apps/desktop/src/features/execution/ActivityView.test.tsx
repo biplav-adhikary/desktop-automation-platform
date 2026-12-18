@@ -1,6 +1,12 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MotionConfig } from "motion/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExecutionResponse } from "@/api/workflowClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityView } from "./ActivityView";
@@ -30,6 +36,11 @@ function makeExecution(id: string, index: number): ExecutionResponse {
 }
 
 describe("ActivityView layout modes", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
   it("renders scrollable multi-run list and supports toggle-hide and Focus View transitions", () => {
     const executions = Array.from({ length: 6 }, (_, idx) =>
       makeExecution(`exec_run_${idx + 1}`, idx + 1),
@@ -103,5 +114,57 @@ describe("ActivityView layout modes", () => {
       screen.getByRole("button", { name: /All Activity \(6\)/i }),
     );
     expect(screen.getByLabelText("Activity runs list")).toBeInTheDocument();
+  });
+
+  it("constrains master rail and filter tabs cleanly in narrow viewports without horizontal cropping", () => {
+    const executions = [makeExecution("exec_narrow_1", 1)];
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      render(
+        <MotionConfig reducedMotion="always">
+          <TooltipProvider>
+            <ActivityView
+              executions={executions}
+              activeExecution={executions[0]!}
+              events={[]}
+              journal={[]}
+              actionPending={false}
+              actionError={null}
+              onSelectExecution={vi.fn()}
+              onDecideApproval={vi.fn()}
+              onPause={vi.fn()}
+              onResume={vi.fn()}
+              onCancel={vi.fn()}
+              onUndo={vi.fn()}
+              onGoToWorkflows={vi.fn()}
+            />
+          </TooltipProvider>
+        </MotionConfig>,
+      );
+
+      const listAside = screen.getByLabelText("Activity runs list");
+      expect(listAside.className).toContain("min-w-0");
+      expect(listAside.className).toContain("max-w-full");
+      expect(listAside.className).toContain("w-full");
+
+      for (const tabLabel of ["All", "Approvals", "Active", "Done"]) {
+        const tab = within(listAside).getByRole("tab", { name: tabLabel });
+        expect(tab.className).toContain("min-w-0");
+        expect(tab.className).toContain("truncate");
+      }
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

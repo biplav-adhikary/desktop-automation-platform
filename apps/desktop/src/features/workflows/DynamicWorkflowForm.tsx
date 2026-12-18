@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/tooltip";
 import { formatOptionLabel } from "@/lib/format";
 import { getPlatformInfo } from "@/lib/platform";
+import { WizardWorkflowForm } from "./wizard/WizardWorkflowForm";
 
 export interface DynamicWorkflowFormProps {
   workflow: WorkflowPackage;
@@ -34,6 +35,8 @@ export interface DynamicWorkflowFormProps {
   prefillInputs?: Record<string, unknown> | null;
   submitting: boolean;
   platformHint?: string | null;
+  accessibilityGranted?: boolean;
+  resolvedTheme?: "dark" | "light";
   onValuesChange?: (values: Record<string, unknown>) => void;
   onCancel: () => void;
   onSubmit: (payload: StartExecutionPayload) => void;
@@ -80,6 +83,8 @@ export function DynamicWorkflowForm({
   prefillInputs = null,
   submitting,
   platformHint,
+  accessibilityGranted,
+  resolvedTheme = "dark",
   onValuesChange,
   onCancel,
   onSubmit,
@@ -209,6 +214,25 @@ export function DynamicWorkflowForm({
       allowVisualControl: false,
     });
   };
+
+  if (
+    workflow.inputSchema.uiLayout === "WIZARD" &&
+    workflow.inputSchema.pages &&
+    workflow.inputSchema.pages.length > 0
+  ) {
+    return (
+      <WizardWorkflowForm
+        workflow={workflow}
+        prefillInputs={prefillInputs}
+        submitting={submitting}
+        platformHint={platformHint}
+        accessibilityGranted={accessibilityGranted}
+        resolvedTheme={resolvedTheme}
+        onCancel={onCancel}
+        onSubmit={onSubmit}
+      />
+    );
+  }
 
   const isDryRun = values["dryRunOnly"] === true;
 

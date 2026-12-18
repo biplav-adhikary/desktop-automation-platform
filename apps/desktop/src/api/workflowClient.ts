@@ -23,10 +23,20 @@ export type InputFieldType =
   | "NATURAL_LANGUAGE"
   | "DIRECTORY"
   | "FILE"
+  | "FILE_LIST"
   | "BOOLEAN"
   | "SINGLE_SELECT"
   | "MULTI_SELECT"
+  | "CARD_SELECT"
+  | "WINDOW_SOURCES"
   | "DATE_RANGE";
+
+export interface InputPageDefinition {
+  id: string;
+  title: string;
+  subtitle?: string;
+  fieldNames: string[];
+}
 
 export interface InputFieldDefinition {
   name: string;
@@ -54,6 +64,8 @@ export interface WorkflowPackage extends WorkflowSummary {
   schemaVersion: string;
   inputSchema: {
     fields: InputFieldDefinition[];
+    uiLayout?: "FORM" | "WIZARD" | string;
+    pages?: InputPageDefinition[];
   };
   interactionConstraints: {
     allowedStrategies: string[];
@@ -61,6 +73,71 @@ export interface WorkflowPackage extends WorkflowSummary {
     pathScopeInputFields: string[];
     allowedAppBundleIds: string[];
   };
+}
+
+export interface ComparisonSourceMeta {
+  sourceId: string;
+  sourceType: "SNAPPED_TAB" | "OPEN_WINDOW" | "LOCAL_FILE" | string;
+  appName: string;
+  bundleId: string;
+  title: string;
+  charCount: number;
+  redactedItemCount: number;
+  sparseTextWarning: boolean;
+  sensitiveWarning: boolean;
+  sensitiveReason?: string | null;
+}
+
+export interface ReportConversationTurn {
+  turnId: string;
+  role: "user" | "assistant";
+  message: string;
+  timestamp: string;
+  suggestions?: string[];
+}
+
+export interface ReportRevision {
+  revisionNumber: number;
+  prompt?: string | null;
+  title: string;
+  verdictSummary: string;
+  sanitizedHtml: string;
+  fallbackHtmlUsed: boolean;
+  citedSourceIds: string[];
+  warnings: string[];
+  suggestions: string[];
+  createdAt?: string | null;
+  modelId?: string | null;
+  latencyMs?: number | null;
+}
+
+export interface ComparisonReport {
+  verified: boolean;
+  reportId: string;
+  decisionCategory: string;
+  reportStyle: "BASIC" | "CREATIVE" | string;
+  themeMode: "DARK" | "LIGHT" | string;
+  title: string;
+  verdictSummary: string;
+  sanitizedHtml: string;
+  fallbackHtmlUsed: boolean;
+  sanitizedElementsStripped: number;
+  citedSourceIds: string[];
+  droppedInvalidCitations: number;
+  totalRedactedItems: number;
+  sources: ComparisonSourceMeta[];
+  warnings: string[];
+  conversation: ReportConversationTurn[];
+  suggestions: string[];
+  revisions?: ReportRevision[];
+  turnCount: number;
+  maxTurns: number;
+  providerId?: string | null;
+  modelId?: string | null;
+  locality?: "CLOUD" | "LOCAL" | string | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  latencyMs?: number | null;
 }
 
 export interface FileTag {
@@ -513,6 +590,16 @@ export async function refineExecutionPlan(
   instruction: string,
 ): Promise<PlanRefinementResponse> {
   return invoke<PlanRefinementResponse>("refine_execution_plan", {
+    executionId,
+    instruction,
+  });
+}
+
+export async function refineExecutionReport(
+  executionId: string,
+  instruction: string,
+): Promise<ComparisonReport> {
+  return invoke<ComparisonReport>("refine_execution_report", {
     executionId,
     instruction,
   });

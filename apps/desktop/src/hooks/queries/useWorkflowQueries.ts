@@ -11,6 +11,7 @@ import {
   listWorkflows,
   pauseExecution,
   refineExecutionPlan,
+  refineExecutionReport,
   resumeExecution,
   startExecution,
   undoExecution,
@@ -253,6 +254,31 @@ export function useRefineExecutionPlanMutation() {
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.executions.events(refined.executionId),
+      });
+    },
+  });
+}
+
+export function useRefineExecutionReportMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      executionId,
+      instruction,
+    }: {
+      executionId: string;
+      instruction: string;
+    }) => refineExecutionReport(executionId, instruction),
+    onSuccess: (_report, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.detail(variables.executionId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.all,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.executions.events(variables.executionId),
       });
     },
   });

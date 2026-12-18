@@ -19,6 +19,7 @@ import type {
   ActionJournalRecord,
   AiAuditBrief,
   ApprovalDecisionPayload,
+  ComparisonReport,
   DocumentSearchResult,
   ExecutionEventRecord,
   ExecutionResponse,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/format";
 import { AiErrorFallbackCard, isAiModelError } from "./AiErrorFallbackCard";
 import { ApprovalCard } from "./ApprovalCard";
+import { ComparisonReportView } from "./ComparisonReportView";
 import { DocumentResultsView } from "./DocumentResultsView";
 import { ExecutionTimeline } from "./ExecutionTimeline";
 import {
@@ -164,6 +166,35 @@ function extractDocumentSearchResult(
   return candidate as DocumentSearchResult;
 }
 
+function extractComparisonReport(
+  execution: ExecutionResponse | null,
+): ComparisonReport | null {
+  if (!execution || execution.workflowId !== "compare-and-decide") return null;
+  const fromSummary = execution.summary?.comparisonReport;
+  if (
+    fromSummary &&
+    typeof fromSummary === "object" &&
+    "sanitizedHtml" in fromSummary &&
+    "reportId" in fromSummary
+  ) {
+    return fromSummary as ComparisonReport;
+  }
+  const steps = execution.checkpoint?.steps;
+  if (!steps || typeof steps !== "object") return null;
+  const verifyStep = (steps as Record<string, unknown>).verify_and_sanitize;
+  if (!verifyStep || typeof verifyStep !== "object") return null;
+  const result = (verifyStep as Record<string, unknown>).result;
+  if (
+    result &&
+    typeof result === "object" &&
+    "sanitizedHtml" in result &&
+    "reportId" in result
+  ) {
+    return result as ComparisonReport;
+  }
+  return null;
+}
+
 type RunFilter = "ALL" | "APPROVAL" | "ACTIVE" | "DONE";
 type ActivityLayoutMode = "split" | "focus" | "list";
 
@@ -227,9 +258,12 @@ export interface ActivityViewProps {
   actionError: string | null;
   refiningPlan?: boolean;
   refinePlanError?: string | null;
+  refiningReport?: boolean;
+  refineReportError?: string | null;
   retryingExecution?: boolean;
   onSelectExecution: (executionId: string) => void;
   onRefinePlan?: (executionId: string, instruction: string) => void;
+  onRefineReport?: (executionId: string, instruction: string) => void;
   onRetryExecution?: (execution: ExecutionResponse) => void;
   onOpenSettings?: () => void;
   onDecideApproval: (
@@ -259,9 +293,12 @@ export function ActivityView({
   actionError,
   refiningPlan = false,
   refinePlanError = null,
+  refiningReport = false,
+  refineReportError = null,
   retryingExecution = false,
   onSelectExecution,
   onRefinePlan,
+  onRefineReport,
   onRetryExecution,
   onOpenSettings,
   onDecideApproval,
@@ -391,6 +428,7 @@ export function ActivityView({
   const documentSearchResult = extractDocumentSearchResult(
     activeExecution?.summary,
   );
+  const comparisonReport = extractComparisonReport(activeExecution);
   const dryRunPlan = extractCheckpointPlan(activeExecution);
   const folderAuditReport = extractFolderAuditReport(activeExecution);
   const aiAuditBrief = extractAiAuditBrief(activeExecution);
@@ -399,35 +437,39 @@ export function ActivityView({
     : extractFolderAuditEntries(activeExecution);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden lg:flex-row">
       {/* Master Activity List (glides smoothly in lockstep with Detail stage) */}
       <AnimatePresence initial={false}>
         {showList && (
           <motion.aside
-            key="activity-master-rail"
+            key={
+              isWideLayout
+                ? "activity-master-rail-wide"
+                : "activity-master-rail-narrow"
+            }
             initial={
               isWideLayout
-                ? { width: 0, opacity: 0 }
-                : { height: 0, opacity: 0 }
+                ? { width: 0, height: "100%", opacity: 0 }
+                : { width: "100%", height: 0, opacity: 0 }
             }
             animate={
               effectiveMode === "list"
                 ? isWideLayout
-                  ? { width: "100%", opacity: 1 }
-                  : { height: "100%", opacity: 1 }
+                  ? { width: "100%", height: "100%", opacity: 1 }
+                  : { width: "100%", height: "100%", opacity: 1 }
                 : isWideLayout
-                  ? { width: 320, opacity: 1 }
-                  : { height: "38%", opacity: 1 }
+                  ? { width: 320, height: "100%", opacity: 1 }
+                  : { width: "100%", height: "38%", opacity: 1 }
             }
             exit={
               isWideLayout
-                ? { width: 0, opacity: 0 }
-                : { height: 0, opacity: 0 }
+                ? { width: 0, height: "100%", opacity: 0 }
+                : { width: "100%", height: 0, opacity: 0 }
             }
             transition={{ duration: 0.24, ease: PANEL_EASE }}
             aria-label="Activity runs list"
             className={cn(
-              "flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--bg-canvas)]",
+              "flex min-h-0 min-w-0 max-w-full shrink-0 flex-col overflow-hidden bg-[var(--bg-canvas)]",
               effectiveMode === "list"
                 ? "h-full w-full flex-1"
                 : "w-full border-b border-[var(--border-subtle)] lg:h-full lg:border-b-0 lg:border-r",
@@ -435,7 +477,7 @@ export function ActivityView({
           >
             <div
               className={cn(
-                "flex h-full min-h-0 flex-1 flex-col p-4",
+                "flex h-full min-h-0 min-w-0 max-w-full flex-1 flex-col p-4",
                 effectiveMode === "list"
                   ? "mx-auto w-full max-w-4xl"
                   : "w-full lg:w-80",
@@ -467,26 +509,38 @@ export function ActivityView({
               <Tabs
                 value={filter}
                 onValueChange={(value) => setFilter(value as RunFilter)}
-                className="mb-3 shrink-0"
+                className="mb-3 w-full min-w-0 shrink-0"
               >
-                <TabsList className="grid w-full grid-cols-4 bg-[var(--bg-sidebar)]">
-                  <TabsTrigger value="ALL" className="px-1.5 text-[11px]">
+                <TabsList className="grid w-full min-w-0 grid-cols-4 bg-[var(--bg-sidebar)]">
+                  <TabsTrigger
+                    value="ALL"
+                    className="min-w-0 truncate px-1.5 text-[11px]"
+                  >
                     All
                   </TabsTrigger>
-                  <TabsTrigger value="APPROVAL" className="px-1.5 text-[11px]">
+                  <TabsTrigger
+                    value="APPROVAL"
+                    className="min-w-0 truncate px-1.5 text-[11px]"
+                  >
                     Approvals
                   </TabsTrigger>
-                  <TabsTrigger value="ACTIVE" className="px-1.5 text-[11px]">
+                  <TabsTrigger
+                    value="ACTIVE"
+                    className="min-w-0 truncate px-1.5 text-[11px]"
+                  >
                     Active
                   </TabsTrigger>
-                  <TabsTrigger value="DONE" className="px-1.5 text-[11px]">
+                  <TabsTrigger
+                    value="DONE"
+                    className="min-w-0 truncate px-1.5 text-[11px]"
+                  >
                     Done
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
 
               {/* Scrollable list with subtle edge fade masks */}
-              <div className="relative min-h-0 flex-1">
+              <div className="relative min-h-0 min-w-0 flex-1">
                 <div
                   aria-hidden="true"
                   className={cn(
@@ -498,7 +552,7 @@ export function ActivityView({
                 <div
                   ref={listScrollRef}
                   onScroll={updateScrollFades}
-                  className="dap-scroll h-full overflow-y-auto overscroll-contain pr-1"
+                  className="dap-scroll h-full overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
                 >
                   {filteredRuns.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
@@ -618,7 +672,7 @@ export function ActivityView({
           ) : (
             <div
               className={cn(
-                "mx-auto transition-[max-width] duration-200 ease-out",
+                "mx-auto w-full min-w-0 transition-[max-width] duration-200 ease-out",
                 effectiveMode === "focus" ? "max-w-5xl" : "max-w-4xl",
               )}
             >
@@ -906,6 +960,7 @@ export function ActivityView({
                   {isReadOnlyCompleted &&
                     !dryRunPlan &&
                     !documentSearchResult &&
+                    !comparisonReport &&
                     !folderAuditReport &&
                     !folderAuditEntries && (
                       <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] p-4 text-xs">
@@ -949,6 +1004,17 @@ export function ActivityView({
                       executionId={activeExecution.id}
                       result={documentSearchResult}
                       platformHint={platformHint}
+                    />
+                  )}
+
+                  {/* Verified Cross-Window Comparison Report */}
+                  {comparisonReport && (
+                    <ComparisonReportView
+                      executionId={activeExecution.id}
+                      report={comparisonReport}
+                      refining={refiningReport}
+                      refineError={refineReportError}
+                      onRefineReport={onRefineReport}
                     />
                   )}
 
