@@ -12,3 +12,4 @@ Cross-platform Node.js (`.mjs`, zero external dependencies) helper scripts invok
 - [test.mjs](./test.mjs) — Runs Java, Rust, and React/TypeScript test suites plus Clippy and ESLint.
 - [format.mjs](./format.mjs) — Applies or checks formatting (`--check`) across Java, Rust, and TypeScript.
 - [db.mjs](./db.mjs) — Opens an interactive `sqlite3` shell (`shell`), prints a read-only summary (`inspect`), or launches DBeaver connected to local `orchestrator.db` (`dbeaver`) across macOS, Linux, and Windows.
+- [clean.mjs](./clean.mjs) — Cleans workspace build artifacts and caches (full build clean by default, `--rust` for Rust `target/` dirs only, `--prune` for orphaned targets and incremental/temp caches, `--dry-run` to preview).

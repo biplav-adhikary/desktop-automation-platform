@@ -27,6 +27,9 @@
     "lint": "pnpm --filter @dap/desktop lint",
     "db:shell": "node scripts/db.mjs shell",
     "db:inspect": "node scripts/db.mjs inspect",
-    "db:dbeaver": "node scripts/db.mjs dbeaver"
+    "db:dbeaver": "node scripts/db.mjs dbeaver",
+    "clean": "node scripts/clean.mjs",
+    "clean:rust": "node scripts/clean.mjs --rust",
+    "clean:prune": "node scripts/clean.mjs --prune"
   }
 }
