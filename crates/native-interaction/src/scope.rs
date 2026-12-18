@@ -4,16 +4,42 @@ use crate::contract::{CapabilityError, CapabilityErrorCode, InvocationScope};
 
 pub const MAX_ELEMENT_VALUE_BYTES: usize = 4096;
 pub const MAX_INSPECT_DEPTH_DEFAULT: usize = 4;
-pub const MAX_INSPECT_DEPTH_HARD_CAP: usize = 12;
+pub const MAX_INSPECT_DEPTH_HARD_CAP: usize = 28;
 pub const MAX_INSPECT_NODES_DEFAULT: usize = 250;
-pub const MAX_INSPECT_NODES_HARD_CAP: usize = 1000;
+pub const MAX_INSPECT_NODES_HARD_CAP: usize = 3000;
 
 const RESTRICTED_BUNDLE_IDS: &[&str] = &[
     "com.apple.SecurityAgent",
     "com.apple.keychainaccess",
     "com.apple.LocalAuthentication.UIAgent",
     "com.apple.loginwindow",
+    "com.apple.Passwords",
 ];
+
+const RESTRICTED_BUNDLE_PREFIXES: &[&str] = &[
+    "com.1password.",
+    "com.agilebits.",
+    "com.bitwarden.",
+    "org.keepassxc.",
+    "com.dashlane.",
+    "com.lastpass.",
+    "com.nordpass.",
+];
+
+/// Returns `true` when `bundle_id` belongs to a protected OS security prompt or password manager.
+pub fn is_restricted_bundle_id(bundle_id: &str) -> bool {
+    let trimmed = bundle_id.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    RESTRICTED_BUNDLE_IDS
+        .iter()
+        .any(|restricted| restricted.eq_ignore_ascii_case(trimmed))
+        || RESTRICTED_BUNDLE_PREFIXES
+            .iter()
+            .any(|prefix| lower.starts_with(prefix))
+}
 
 pub fn truncate_untrusted_text(value: Option<String>) -> Option<String> {
     value.map(|s| {
@@ -42,12 +68,9 @@ pub fn validate_target_app_allowed(
     }
 
     if let Some(bundle_id) = target_bundle_id {
-        if RESTRICTED_BUNDLE_IDS
-            .iter()
-            .any(|restricted| restricted.eq_ignore_ascii_case(bundle_id))
-        {
+        if is_restricted_bundle_id(bundle_id) {
             return Err(unsafe_target_error(&format!(
-                "Target application '{bundle_id}' is a protected security prompt."
+                "Target application '{bundle_id}' is a protected security prompt or password manager."
             )));
         }
 
@@ -336,6 +359,21 @@ mod tests {
             validate_target_app_allowed(100, 200, Some("com.apple.SecurityAgent"), &scope)
                 .expect_err("SecurityAgent must be rejected");
         assert_eq!(sec_err.code, CapabilityErrorCode::UnsafeTargetRejected);
+
+        for pm_bundle in [
+            "com.apple.Passwords",
+            "com.1password.1password",
+            "com.agilebits.onepassword7",
+            "com.bitwarden.desktop",
+            "org.keepassxc.keepassxc",
+            "com.dashlane.Dashlane",
+            "com.lastpass.LastPass",
+            "com.nordpass.macos.NordPass",
+        ] {
+            let pm_err = validate_target_app_allowed(100, 201, Some(pm_bundle), &scope)
+                .expect_err("Password manager must be rejected");
+            assert_eq!(pm_err.code, CapabilityErrorCode::UnsafeTargetRejected);
+        }
     }
 
     #[test]

@@ -46,6 +46,7 @@ async fn inspect_window(
         .max_nodes
         .unwrap_or(MAX_INSPECT_NODES_DEFAULT)
         .clamp(1, MAX_INSPECT_NODES_HARD_CAP);
+    let compact = args.compact.unwrap_or(false);
     let scope = req.scope.clone();
 
     let outcome = dispatcher
@@ -63,6 +64,7 @@ async fn inspect_window(
                 Some(target.window_id),
                 max_depth,
                 max_nodes,
+                compact,
             )
         })
         .await?;

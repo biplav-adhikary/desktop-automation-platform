@@ -1,6 +1,7 @@
 mod ax;
 pub mod biometrics;
 mod capture;
+pub mod feedback;
 mod fs;
 mod input;
 pub mod keychain;
@@ -77,8 +78,9 @@ impl PlatformAdapter for MacOsPlatformAdapter {
         window_id: Option<u32>,
         max_depth: usize,
         max_nodes: usize,
+        compact: bool,
     ) -> Result<InspectTreeOutcome, CapabilityError> {
-        ax::inspect_window(pid, window_id, max_depth, max_nodes)
+        ax::inspect_window(pid, window_id, max_depth, max_nodes, compact)
     }
 
     fn find_elements(

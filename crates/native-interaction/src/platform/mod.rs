@@ -63,6 +63,7 @@ pub trait PlatformAdapter: Send + Sync {
         window_id: Option<u32>,
         max_depth: usize,
         max_nodes: usize,
+        compact: bool,
     ) -> Result<InspectTreeOutcome, CapabilityError>;
 
     fn find_elements(
@@ -175,6 +176,50 @@ pub fn open_permission_settings(kind: PermissionSettingsKind) -> Result<(), Capa
             retryable: false,
             recovery_hint: None,
         })
+    }
+}
+
+/// Plays a short platform capture shutter sound in the background when supported.
+pub fn play_capture_sound() {
+    #[cfg(target_os = "macos")]
+    {
+        macos::feedback::play_capture_sound();
+    }
+}
+
+/// Shows a subtle, non-activating 4-edge display flash overlay. Must be called on main thread.
+pub fn show_screen_edge_flash_on_main_thread(generation: u64) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::feedback::show_screen_edge_flash_on_main_thread(generation);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = generation;
+    }
+}
+
+/// Updates the opacity of the active 4-edge flash overlay. Must be called on main thread.
+pub fn update_screen_edge_flash_alpha_on_main_thread(generation: u64, alpha: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::feedback::update_screen_edge_flash_alpha_on_main_thread(generation, alpha);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (generation, alpha);
+    }
+}
+
+/// Dismisses and frees the active 4-edge flash overlay. Must be called on main thread.
+pub fn clear_screen_edge_flash_on_main_thread(generation: u64) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::feedback::clear_screen_edge_flash_on_main_thread(generation);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = generation;
     }
 }
 

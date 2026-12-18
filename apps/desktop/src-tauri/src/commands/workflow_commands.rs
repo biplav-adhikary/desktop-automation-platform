@@ -122,6 +122,28 @@ pub async fn refine_execution_plan(
 }
 
 #[tauri::command]
+pub async fn refine_execution_report(
+    state: tauri::State<'_, Arc<AppState>>,
+    execution_id: String,
+    instruction: String,
+) -> Result<serde_json::Value, String> {
+    let clean_id = validate_path_segment(&execution_id, "executionId")?;
+    let trimmed = instruction.trim();
+    if trimmed.is_empty() {
+        return Err("Refinement instruction cannot be empty.".to_string());
+    }
+    let body = serde_json::json!({ "instruction": trimmed });
+    state
+        .backend
+        .relay_request(
+            Method::POST,
+            &format!("/api/v1/executions/{clean_id}/report/refine"),
+            Some(&body),
+        )
+        .await
+}
+
+#[tauri::command]
 pub async fn decide_approval(
     state: tauri::State<'_, Arc<AppState>>,
     execution_id: String,

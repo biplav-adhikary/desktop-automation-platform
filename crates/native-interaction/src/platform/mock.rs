@@ -296,6 +296,7 @@ impl PlatformAdapter for MockPlatformAdapter {
         window_id: Option<u32>,
         max_depth: usize,
         max_nodes: usize,
+        _compact: bool,
     ) -> Result<InspectTreeOutcome, CapabilityError> {
         let s = self.state.lock().unwrap();
         if !s.accessibility_granted {
