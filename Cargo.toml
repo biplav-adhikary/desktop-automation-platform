@@ -5,6 +5,9 @@ members = [
     "apps/desktop/src-tauri",
 ]
 
+[profile.dev.package."*"]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = "s"
 lto = true
