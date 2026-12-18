@@ -1,6 +1,8 @@
 package com.desktopautomation.orchestrator.workflow.domain;
 
 import com.desktopautomation.orchestrator.workflow.model.InputFieldDefinition;
+import com.desktopautomation.orchestrator.workflow.model.InputFieldType;
+import com.desktopautomation.orchestrator.workflow.model.InputPageDefinition;
 import com.desktopautomation.orchestrator.workflow.model.StepType;
 import com.desktopautomation.orchestrator.workflow.model.WorkflowPackage;
 import com.desktopautomation.orchestrator.workflow.model.WorkflowStep;
@@ -72,6 +74,30 @@ public class WorkflowValidator {
 
         for (WorkflowStep step : pkg.steps()) {
             validateStep(pkg, step, stepIds, errors);
+        }
+
+        if (pkg.inputSchema() != null && !pkg.inputSchema().pages().isEmpty()) {
+            Set<String> declaredFields = new HashSet<>();
+            for (InputFieldDefinition field : pkg.inputSchema().fields()) {
+                if (field.name() != null) {
+                    declaredFields.add(field.name());
+                }
+            }
+            for (InputPageDefinition page : pkg.inputSchema().pages()) {
+                if (page.id() == null || page.id().isBlank()) {
+                    errors.add("Every inputSchema page must declare a non-blank id.");
+                }
+                for (String fieldName : page.fieldNames()) {
+                    if (!declaredFields.contains(fieldName)) {
+                        errors.add(
+                                "inputSchema page '"
+                                        + page.id()
+                                        + "' references undeclared field '"
+                                        + fieldName
+                                        + "'.");
+                    }
+                }
+            }
         }
 
         return errors;
@@ -191,24 +217,38 @@ public class WorkflowValidator {
                             "Input '" + field.name() + "' must be a non-empty string.");
                 }
             }
-            case SINGLE_SELECT -> {
+            case SINGLE_SELECT, CARD_SELECT -> {
                 if (!(val instanceof String s)
                         || (!field.options().isEmpty() && !field.options().contains(s))) {
                     throw new IllegalArgumentException(
                             "Input '" + field.name() + "' must match one of the allowed options.");
                 }
             }
-            case MULTI_SELECT -> {
+            case MULTI_SELECT, WINDOW_SOURCES -> {
                 if (!(val instanceof List<?> list)) {
                     throw new IllegalArgumentException(
                             "Input '" + field.name() + "' must be a list of options.");
                 }
-                if (!field.options().isEmpty()) {
+                if (field.type() == InputFieldType.MULTI_SELECT && !field.options().isEmpty()) {
                     for (Object item : list) {
                         if (!(item instanceof String s) || !field.options().contains(s)) {
                             throw new IllegalArgumentException(
                                     "Input '" + field.name() + "' contains an unsupported option.");
                         }
+                    }
+                }
+            }
+            case FILE_LIST -> {
+                if (!(val instanceof List<?> list)) {
+                    throw new IllegalArgumentException(
+                            "Input '" + field.name() + "' must be a list of file paths.");
+                }
+                for (Object item : list) {
+                    if (!(item instanceof String s) || s.isBlank()) {
+                        throw new IllegalArgumentException(
+                                "Input '"
+                                        + field.name()
+                                        + "' must contain non-empty file path strings.");
                     }
                 }
             }

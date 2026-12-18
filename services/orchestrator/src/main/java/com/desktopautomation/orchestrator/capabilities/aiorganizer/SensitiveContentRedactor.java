@@ -2,6 +2,7 @@ package com.desktopautomation.orchestrator.capabilities.aiorganizer;
 
 import com.desktopautomation.orchestrator.capabilities.aiorganizer.model.RedactionResult;
 import com.desktopautomation.orchestrator.capabilities.organizer.OrganizationPathSafety;
+import com.desktopautomation.orchestrator.platform.security.InlineTextScrubber;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-public class SensitiveContentRedactor {
+public class SensitiveContentRedactor implements InlineTextScrubber {
 
     private static final Set<String> SECRET_EXTENSIONS =
             Set.of(

@@ -6,8 +6,11 @@ public enum InputFieldType {
     NATURAL_LANGUAGE,
     DIRECTORY,
     FILE,
+    FILE_LIST,
     BOOLEAN,
     SINGLE_SELECT,
     MULTI_SELECT,
+    CARD_SELECT,
+    WINDOW_SOURCES,
     DATE_RANGE
 }

@@ -18,7 +18,7 @@ Organized as **Domain -> Sub-domain (Vertical Slice) -> Technical Role** (`api/`
   - `platform/aot/` — GraalVM AOT native-image reflection/resource hints (`OrchestratorRuntimeHints`).
 - **Feature Vertical Slices (REST API owners):**
   - `health/` — Loopback health endpoint (`/api/v1/health`), kept flat as a 3-file slice.
-  - `engine/` (`api/`, `domain/`) — `ExecutionStrategySelector`, `CapabilityPolicyValidator`, `ActionVerifier`, `ExecutionEventHub`, `DesktopExecutionEngine`, `EngineDiagnosticsService`, and `/api/v1/engine` diagnostics controller.
+  - `engine/` (`api/`, `domain/`) — `ExecutionStrategySelector`, `CapabilityPolicyValidator`, `ActionVerifier`, `ExecutionEventHub`, `DesktopExecutionEngine`, `EngineDiagnosticsService`, `WindowObservationService`, `WindowSnapshotStore`, `AxContextSerializer`, `WindowObservationPolicy`, and `/api/v1/engine` diagnostics + read-only window observation controller.
   - `workflow/` (`api/`, `domain/`, `model/`, `persistence/`) — Spring-free `WorkflowPackage` models (`model/`), manifest loader/validator (`workflows/*/workflow.json`), SQLite catalog index, and `/api/v1/workflows` controller.
   - `execution/` (`api/`, `domain/`, `persistence/`) — `WorkflowRuntimeService` (10-state machine, optional async worker execution via `?async=true`, transactional checkpointing, approval overrides, pause/resume/cancel, action journaling), `RollbackService` (conflict-safe reverse-order `COMPENSATING` undo), `LocalCapabilityRegistry` (`compute.*` & `runtime.*`), `TemplateResolver`, `ExecutionRecoveryService`, SQLite repositories, and `/api/v1/executions` controller (including `/plan` and `/undo`).
   - `llm/` (`api/`, `domain/`, `adapter/`, `persistence/`) — Model-independent LLM domain contracts, curated `ModelCatalog`, profile-scoped SQLite provider metadata, `/api/v1/models` controller, and isolated external adapters (`LangChain4jModelGateway`, `NativeSecretResolver`).
@@ -27,6 +27,7 @@ Organized as **Domain -> Sub-domain (Vertical Slice) -> Technical Role** (`api/`
   - `capabilities/aiorganizer/` (`model/`) — Hybrid AI Folder Organizer capability pack: `IgnorePatternMatcher`, local Privacy Shield (`SensitiveContentRedactor`), target selector & context builder (`compute.ai_organizer.*`), deterministic `AiOrganizationPlanCompiler`, and conversational `AiOrganizationPlanRefiner` implementing `PlanRefinerPort`.
   - `capabilities/finder/` — AI-powered Document Finder local compute handlers (`select_targets`, `prepare`, `verify`).
   - `capabilities/audit/` (`model/`) — Intelligent Folder & Workspace Audit local compute handlers (`compute.folder_audit.analyze@1`, `compute.folder_audit.prepare_ai@1`, `compute.folder_audit.verify_ai@1`), reusing `DeterministicFileTagger` and `SensitiveContentRedactor`.
+  - `capabilities/compare/` (`model/`) — Cross-Window Compare & Decide handlers (`compute.compare.collect_sources@1`, `compute.compare.verify_and_sanitize@1`), `jsoup`-backed `HtmlReportSanitizer`, compact `ComparePromptBuilder`, and post-execution `CompareReportRefiner` implementing `ReportRefinerPort`.
 - Does **not** call operating-system APIs directly for workflow side effects; all desktop/filesystem operations pass through defined IPC/capability contracts to the Rust native layer.
 
 ## Key Environment Variables
