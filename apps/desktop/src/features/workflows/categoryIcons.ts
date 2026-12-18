@@ -8,6 +8,7 @@ import {
   type LucideIcon,
   Receipt,
   Repeat,
+  Scale,
   Tag,
 } from "lucide-react";
 
@@ -15,6 +16,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   cleanup: FolderSync,
   documents: FileSearch,
   insights: BarChart3,
+  decisions: Scale,
   finance: Receipt,
   routines: Repeat,
   work: Briefcase,

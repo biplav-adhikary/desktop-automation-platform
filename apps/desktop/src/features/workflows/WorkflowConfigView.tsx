@@ -23,6 +23,7 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useModelConfig } from "@/features/models/ModelConfigProvider";
+import { cn } from "@/lib/cn";
 import {
   formatCategory,
   formatExecutionMode,
@@ -38,6 +39,8 @@ export interface WorkflowConfigViewProps {
   error: string | null;
   suggestedFolders: SuggestedFolder[];
   platformHint?: string | null;
+  accessibilityGranted?: boolean;
+  resolvedTheme?: "dark" | "light";
   submitting: boolean;
   submitError: string | null;
   onBack: () => void;
@@ -52,6 +55,8 @@ export function WorkflowConfigView({
   error,
   suggestedFolders,
   platformHint,
+  accessibilityGranted,
+  resolvedTheme = "dark",
   submitting,
   submitError,
   onBack,
@@ -162,8 +167,15 @@ export function WorkflowConfigView({
     onSubmit(payload);
   };
 
+  const isWizard = workflow?.inputSchema.uiLayout === "WIZARD";
+
   return (
-    <div className="mx-auto max-w-2xl space-y-5 p-6 sm:p-8">
+    <div
+      className={cn(
+        "mx-auto space-y-5 p-6 sm:p-8",
+        isWizard ? "max-w-3xl" : "max-w-2xl",
+      )}
+    >
       <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
         <ArrowLeft className="h-3.5 w-3.5" />
         Back to Workflows
@@ -499,6 +511,8 @@ export function WorkflowConfigView({
             suggestedFolders={suggestedFolders}
             prefillInputs={prefillInputs}
             platformHint={platformHint}
+            accessibilityGranted={accessibilityGranted}
+            resolvedTheme={resolvedTheme}
             submitting={submitting || unlockingSession}
             onValuesChange={handleFormValuesChange}
             onCancel={onBack}

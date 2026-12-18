@@ -31,6 +31,7 @@ import {
   useExecutionsQuery,
   usePauseExecutionMutation,
   useRefineExecutionPlanMutation,
+  useRefineExecutionReportMutation,
   useResumeExecutionMutation,
   useStartExecutionMutation,
   useSuggestedFoldersQuery,
@@ -204,6 +205,7 @@ export function App() {
   const startExecutionMutation = useStartExecutionMutation();
   const decideApprovalMutation = useDecideApprovalMutation();
   const refinePlanMutation = useRefineExecutionPlanMutation();
+  const refineReportMutation = useRefineExecutionReportMutation();
   const pauseMutation = usePauseExecutionMutation();
   const resumeMutation = useResumeExecutionMutation();
   const cancelMutation = useCancelExecutionMutation();
@@ -302,6 +304,10 @@ export function App() {
             }
             suggestedFolders={suggestedFoldersQuery.data ?? []}
             platformHint={engineStatusQuery.data?.permissions.platform}
+            accessibilityGranted={
+              engineStatusQuery.data?.permissions.accessibilityGranted
+            }
+            resolvedTheme={resolvedTheme}
             submitting={startExecutionMutation.isPending}
             submitError={
               startExecutionMutation.error instanceof Error
@@ -331,6 +337,14 @@ export function App() {
             actionPending={executionActionPending}
             actionError={executionActionError}
             refiningPlan={refinePlanMutation.isPending}
+            refineReportError={
+              refineReportMutation.error instanceof Error
+                ? refineReportMutation.error.message
+                : refineReportMutation.error
+                  ? String(refineReportMutation.error)
+                  : null
+            }
+            refiningReport={refineReportMutation.isPending}
             retryingExecution={startExecutionMutation.isPending}
             refinePlanError={
               refinePlanMutation.error instanceof Error
@@ -342,6 +356,9 @@ export function App() {
             onSelectExecution={(id) => setSelectedExecutionId(id)}
             onRefinePlan={(executionId, instruction) =>
               refinePlanMutation.mutate({ executionId, instruction })
+            }
+            onRefineReport={(executionId, instruction) =>
+              refineReportMutation.mutate({ executionId, instruction })
             }
             onRetryExecution={(failedRun) =>
               startExecutionMutation.mutate({

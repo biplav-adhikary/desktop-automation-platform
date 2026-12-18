@@ -59,6 +59,38 @@ export interface DiagnosticsStatusDto {
   effectiveLevelSummary: string;
 }
 
+export interface ObservableWindowSummary {
+  windowId: number;
+  pid: number;
+  bundleId: string;
+  appName: string;
+  title: string;
+  isFocused: boolean;
+  isMinimized: boolean;
+  sensitiveWarning: boolean;
+  sensitiveReason: string | null;
+}
+
+export interface CaptureWindowSnapshotRequest {
+  windowId?: number | null;
+  captureFocused?: boolean;
+  delayMs?: number;
+  feedbackEnabled?: boolean;
+}
+
+export interface WindowSnapshotSummary {
+  snapshotId: string;
+  appName: string;
+  bundleId: string;
+  windowTitle: string;
+  charCount: number;
+  redactedItemCount: number;
+  sparseTextWarning: boolean;
+  sensitiveWarning: boolean;
+  sensitiveReason: string | null;
+  capturedAt: string;
+}
+
 export const BACKEND_STATUS_CHANGED_EVENT = "backend://status-changed";
 export const DIAGNOSTICS_LOGGING_CHANGED_EVENT =
   "diagnostics://logging-changed";
@@ -107,6 +139,27 @@ export async function setDiagnosticLogging(
 
 export async function openLogsFolder(): Promise<void> {
   return invoke<void>("open_logs_folder");
+}
+
+export async function listObservableWindows(): Promise<
+  ObservableWindowSummary[]
+> {
+  return invoke<ObservableWindowSummary[]>("list_observable_windows");
+}
+
+export async function captureWindowAxSnapshot(
+  request: CaptureWindowSnapshotRequest = {},
+): Promise<WindowSnapshotSummary> {
+  return invoke<WindowSnapshotSummary>("capture_window_ax_snapshot", {
+    windowId: request.windowId ?? null,
+    captureFocused: request.captureFocused ?? request.windowId == null,
+    delayMs: request.delayMs ?? 0,
+    feedbackEnabled: request.feedbackEnabled ?? true,
+  });
+}
+
+export async function deleteWindowSnapshot(snapshotId: string): Promise<void> {
+  return invoke<void>("delete_window_snapshot", { snapshotId });
 }
 
 export async function subscribeDiagnosticsLogging(

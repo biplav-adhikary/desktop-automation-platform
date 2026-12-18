@@ -83,11 +83,12 @@ const WORKFLOW_CATEGORY_CATALOG: Record<string, WorkflowCategoryMeta> = {
   cleanup: { slug: "cleanup", label: "Cleanup", order: 1 },
   documents: { slug: "documents", label: "Documents", order: 2 },
   insights: { slug: "insights", label: "Insights", order: 3 },
-  finance: { slug: "finance", label: "Finance", order: 4 },
-  routines: { slug: "routines", label: "Routines", order: 5 },
-  work: { slug: "work", label: "Work", order: 6 },
-  research: { slug: "research", label: "Research", order: 7 },
-  health: { slug: "health", label: "Health", order: 8 },
+  decisions: { slug: "decisions", label: "Decisions", order: 4 },
+  finance: { slug: "finance", label: "Finance", order: 5 },
+  routines: { slug: "routines", label: "Routines", order: 6 },
+  work: { slug: "work", label: "Work", order: 7 },
+  research: { slug: "research", label: "Research", order: 8 },
+  health: { slug: "health", label: "Health", order: 9 },
 };
 
 export function getCategoryOrder(category: string): number {
@@ -128,6 +129,20 @@ export function formatOptionLabel(option: string): string {
       return "180 days (6 months)";
     case "365":
       return "365 days (1 year)";
+    case "SHOPPING":
+      return "Shopping & Purchases";
+    case "TRAVEL":
+      return "Travel & Stays";
+    case "HOUSING":
+      return "Housing & Living";
+    case "QUOTES_OFFERS":
+      return "Quotes & Offers";
+    case "CUSTOM":
+      return "Custom Decision";
+    case "BASIC":
+      return "Basic (Clean & Reliable)";
+    case "CREATIVE":
+      return "Creative (Rich & Visual)";
     default:
       return option
         .split(/[_-]+/)
@@ -199,7 +214,9 @@ const CAPABILITY_FRIENDLY_NAMES: Record<string, string> = {
   "native.app.launch": "Launch Application",
   "native.app.focus": "Focus Application",
   "native.window.list": "List Open Windows",
+  "native.window.focused": "Detect Focused Window",
   "native.window.focus": "Focus Window",
+  "native.ax.inspect": "Inspect Accessibility Context",
   "native.ax.inspect_tree": "Inspect Accessibility Tree",
   "native.ax.find_elements": "Find UI Elements",
   "native.ax.click": "Click UI Element",
@@ -224,6 +241,8 @@ const CAPABILITY_FRIENDLY_NAMES: Record<string, string> = {
   "compute.folder_audit.analyze": "Analyze Health Score & Hygiene",
   "compute.folder_audit.prepare_ai": "Privacy Shield & Audit Digest",
   "compute.folder_audit.verify_ai": "Verify AI Audit Citations",
+  "compute.compare.collect_sources": "Privacy Shield & Collect Sources",
+  "compute.compare.verify_and_sanitize": "Verify Citations & Sanitize HTML",
   "model.structured_output": "AI Structured Reasoning",
 };
 
