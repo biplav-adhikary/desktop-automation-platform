@@ -209,33 +209,106 @@ impl Drop for AxElement {
     }
 }
 
+const CHROMIUM_BROWSER_BUNDLE_IDS: &[&str] = &[
+    "com.google.Chrome",
+    "com.google.Chrome.beta",
+    "com.google.Chrome.canary",
+    "company.thebrowser.Browser",
+    "com.brave.Browser",
+    "com.microsoft.edgemac",
+    "org.chromium.Chromium",
+    "com.operasoftware.Opera",
+    "com.vivaldi.Vivaldi",
+];
+
+fn is_chromium_browser(bundle_id: Option<&str>) -> bool {
+    bundle_id.is_some_and(|id| {
+        CHROMIUM_BROWSER_BUNDLE_IDS
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(id.trim()))
+    })
+}
+
+fn enable_enhanced_ui_if_needed(app_elem: &AxElement, bundle_id: Option<&str>) {
+    if !is_chromium_browser(bundle_id) {
+        return;
+    }
+    let attr = CFString::new("AXEnhancedUserInterface");
+    let already_enabled = app_elem
+        .bool_attr("AXEnhancedUserInterface")
+        .unwrap_or(false);
+    if already_enabled {
+        return;
+    }
+    let cf_true = CFBoolean::true_value();
+    // Best-effort hint so Chromium/Electron browsers expose AXWebArea semantic content.
+    // SAFETY: `app_elem.as_ptr()`, `attr`, and `cf_true` are valid Core Foundation objects.
+    let _ = unsafe {
+        AXUIElementSetAttributeValue(
+            app_elem.as_ptr(),
+            attr.as_concrete_TypeRef(),
+            cf_true.as_CFTypeRef(),
+        )
+    };
+}
+
 pub fn inspect_window(
     pid: Option<i32>,
     window_id: Option<u32>,
     max_depth: usize,
     max_nodes: usize,
+    compact: bool,
 ) -> Result<InspectTreeOutcome, CapabilityError> {
     ensure_accessibility_granted()?;
     let window = resolve_target_window(pid, window_id)?;
-    let root_ax = resolve_ax_window_root(window.pid, &window.title)?;
+    let root_ax = resolve_ax_window_root(
+        window.pid,
+        &window.title,
+        Some(window.bounds),
+        window.bundle_id.as_deref(),
+    )?;
 
     let mut count = 0usize;
     let mut truncated = false;
     let mut fingerprints = Vec::new();
     let mut path = Vec::new();
 
-    let root = build_node_tree(
+    let mut roots = build_node_tree(
         &root_ax,
         window.pid,
         Some(window.window_id),
         0,
+        0,
         max_depth,
         max_nodes,
+        compact,
         &mut count,
         &mut truncated,
         &mut path,
         &mut fingerprints,
     );
+
+    let root = if roots.len() == 1 {
+        roots.remove(0)
+    } else {
+        ElementNode {
+            element_ref: generate_random_id("el").unwrap_or_else(|_| "el_root".to_string()),
+            pid: window.pid,
+            window_id: Some(window.window_id),
+            role: "AXWindow".to_string(),
+            subrole: None,
+            title: Some(window.title.clone()),
+            label: None,
+            identifier: None,
+            value: None,
+            enabled: true,
+            focused: window.is_focused,
+            bounds: Some(window.bounds),
+            actions: vec![],
+            truncated_children: truncated,
+            children: roots,
+        }
+    };
 
     Ok(InspectTreeOutcome {
         window,
@@ -252,7 +325,12 @@ pub fn find_elements(
 ) -> Result<Vec<ResolvedElementMatch>, CapabilityError> {
     ensure_accessibility_granted()?;
     let window = resolve_target_window(selector.pid, selector.window_id)?;
-    let root_ax = resolve_ax_window_root(window.pid, &window.title)?;
+    let root_ax = resolve_ax_window_root(
+        window.pid,
+        &window.title,
+        Some(window.bounds),
+        window.bundle_id.as_deref(),
+    )?;
 
     let mut visited = 0usize;
     let mut path = Vec::new();
@@ -386,7 +464,20 @@ pub fn ax_scroll(
     Ok(elem.to_node(fingerprint.pid, fingerprint.window_id, false))
 }
 
-fn resolve_ax_window_root(pid: i32, window_title: &str) -> Result<AxElement, CapabilityError> {
+fn bounds_match(a: WindowBounds, b: WindowBounds) -> bool {
+    const TOLERANCE: f64 = 24.0;
+    (a.x - b.x).abs() <= TOLERANCE
+        && (a.y - b.y).abs() <= TOLERANCE
+        && (a.width - b.width).abs() <= TOLERANCE
+        && (a.height - b.height).abs() <= TOLERANCE
+}
+
+fn resolve_ax_window_root(
+    pid: i32,
+    window_title: &str,
+    expected_bounds: Option<WindowBounds>,
+    bundle_id: Option<&str>,
+) -> Result<AxElement, CapabilityError> {
     // SAFETY: AXUIElementCreateApplication returns an owned AXUIElementRef for `pid`.
     let app_elem = unsafe { AxElement::from_create(AXUIElementCreateApplication(pid)) }
         .ok_or_else(|| CapabilityError {
@@ -396,20 +487,41 @@ fn resolve_ax_window_root(pid: i32, window_title: &str) -> Result<AxElement, Cap
             recovery_hint: None,
         })?;
 
+    enable_enhanced_ui_if_needed(&app_elem, bundle_id);
+
     if let Some(cf_windows) = app_elem.copy_attr("AXWindows") {
         if let Some(arr) = cf_windows.downcast::<CFArray<*const c_void>>() {
             let mut first_win: Option<AxElement> = None;
+            let mut title_match: Option<AxElement> = None;
+            let mut bounds_only_match: Option<AxElement> = None;
+
             for raw in arr.iter() {
                 let win_ptr = *raw as AXUIElementRef;
                 if let Some(win) = unsafe { AxElement::from_borrowed(win_ptr) } {
                     let title = win.string_attr("AXTitle").unwrap_or_default();
-                    if !window_title.is_empty() && title == window_title {
+                    let win_bounds = win.bounds();
+                    let matches_title = !window_title.is_empty() && title == window_title;
+                    let matches_bounds = expected_bounds
+                        .zip(win_bounds)
+                        .is_some_and(|(exp, actual)| bounds_match(exp, actual));
+
+                    if matches_title && matches_bounds {
                         return Ok(win);
                     }
-                    if first_win.is_none() {
+                    if matches_title && title_match.is_none() {
+                        title_match = Some(win);
+                    } else if matches_bounds && bounds_only_match.is_none() {
+                        bounds_only_match = Some(win);
+                    } else if first_win.is_none() {
                         first_win = Some(win);
                     }
                 }
+            }
+            if let Some(win) = title_match {
+                return Ok(win);
+            }
+            if let Some(win) = bounds_only_match {
+                return Ok(win);
             }
             if let Some(win) = first_win {
                 return Ok(win);
@@ -431,7 +543,12 @@ fn resolve_element_by_fingerprint(
     fingerprint: &ElementFingerprint,
 ) -> Result<AxElement, CapabilityError> {
     let window = resolve_target_window(Some(fingerprint.pid), fingerprint.window_id)?;
-    let mut current = resolve_ax_window_root(window.pid, &window.title)?;
+    let mut current = resolve_ax_window_root(
+        window.pid,
+        &window.title,
+        Some(window.bounds),
+        window.bundle_id.as_deref(),
+    )?;
     for &idx in &fingerprint.path_indices {
         let mut children = current.children();
         if idx >= children.len() {
@@ -447,31 +564,74 @@ fn resolve_element_by_fingerprint(
     Ok(current)
 }
 
+fn is_empty_container_wrapper(node: &ElementNode) -> bool {
+    let collapsible_role = matches!(
+        node.role.as_str(),
+        "AXGroup" | "AXSplitGroup" | "AXGenericElement" | "AXLayoutArea"
+    );
+    if !collapsible_role {
+        return false;
+    }
+    let has_text = |opt: &Option<String>| opt.as_ref().is_some_and(|s| !s.trim().is_empty());
+    !has_text(&node.title) && !has_text(&node.label) && !has_text(&node.value)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_node_tree(
     elem: &AxElement,
     pid: i32,
     window_id: Option<u32>,
     depth: usize,
+    raw_depth: usize,
     max_depth: usize,
     max_nodes: usize,
+    compact: bool,
     count: &mut usize,
     truncated: &mut bool,
     path: &mut Vec<usize>,
     fingerprints: &mut Vec<(String, ElementFingerprint)>,
-) -> ElementNode {
-    *count += 1;
-    let children_raw = if depth < max_depth {
-        elem.children()
-    } else {
-        vec![]
-    };
-    let hit_depth_limit = depth >= max_depth && elem.copy_attr("AXChildren").is_some();
+) -> Vec<ElementNode> {
+    let max_raw_depth = max_depth.saturating_add(24);
+    let can_descend = depth < max_depth && raw_depth < max_raw_depth;
+    let children_raw = if can_descend { elem.children() } else { vec![] };
+    let hit_depth_limit = !can_descend && elem.copy_attr("AXChildren").is_some();
     let mut node = elem.to_node(pid, window_id, hit_depth_limit);
     if hit_depth_limit {
         *truncated = true;
     }
 
+    let collapse_wrapper =
+        compact && depth > 0 && !children_raw.is_empty() && is_empty_container_wrapper(&node);
+
+    if collapse_wrapper {
+        let mut lifted = Vec::new();
+        for (idx, child) in children_raw.iter().enumerate() {
+            if *count >= max_nodes {
+                *truncated = true;
+                break;
+            }
+            path.push(idx);
+            let mut sub_nodes = build_node_tree(
+                child,
+                pid,
+                window_id,
+                depth,
+                raw_depth + 1,
+                max_depth,
+                max_nodes,
+                compact,
+                count,
+                truncated,
+                path,
+                fingerprints,
+            );
+            path.pop();
+            lifted.append(&mut sub_nodes);
+        }
+        return lifted;
+    }
+
+    *count += 1;
     fingerprints.push((
         node.element_ref.clone(),
         ElementFingerprint {
@@ -491,22 +651,25 @@ fn build_node_tree(
             break;
         }
         path.push(idx);
-        node.children.push(build_node_tree(
+        let mut sub_nodes = build_node_tree(
             child,
             pid,
             window_id,
             depth + 1,
+            raw_depth + 1,
             max_depth,
             max_nodes,
+            compact,
             count,
             truncated,
             path,
             fingerprints,
-        ));
+        );
         path.pop();
+        node.children.append(&mut sub_nodes);
     }
 
-    node
+    vec![node]
 }
 
 #[allow(clippy::too_many_arguments)]

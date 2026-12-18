@@ -202,6 +202,8 @@ pub struct InspectWindowRequest {
     pub window_id: Option<u32>,
     pub max_depth: Option<usize>,
     pub max_nodes: Option<usize>,
+    #[serde(default)]
+    pub compact: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

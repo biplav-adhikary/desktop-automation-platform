@@ -14,7 +14,8 @@ use crate::commands::diagnostics_commands::{
     get_diagnostics_status, open_logs_folder, set_diagnostic_logging,
 };
 use crate::commands::engine_commands::{
-    get_engine_status, interrupt_control_lock, open_permission_settings,
+    capture_window_ax_snapshot, delete_window_snapshot, get_engine_status, interrupt_control_lock,
+    list_observable_windows, open_permission_settings,
 };
 use crate::commands::model_commands::{
     add_model_api_key, delete_model_api_key, delete_model_config, delete_model_key,
@@ -26,7 +27,8 @@ use crate::commands::workflow_commands::{
     cancel_execution, decide_approval, get_execution, get_execution_events, get_execution_journal,
     get_execution_plan, get_suggested_folders, get_workflow, list_executions, list_workflows,
     open_file_in_default_app, pause_execution, pick_directory, pick_file, refine_execution_plan,
-    resume_execution, reveal_in_file_manager, start_execution, undo_execution,
+    refine_execution_report, resume_execution, reveal_in_file_manager, start_execution,
+    undo_execution,
 };
 use crate::features::diagnostics::menu::{build_app_menu, handle_menu_event};
 use crate::state::AppState;
@@ -46,6 +48,9 @@ pub fn run() {
             set_diagnostic_logging,
             open_logs_folder,
             get_engine_status,
+            list_observable_windows,
+            capture_window_ax_snapshot,
+            delete_window_snapshot,
             interrupt_control_lock,
             open_permission_settings,
             list_workflows,
@@ -55,6 +60,7 @@ pub fn run() {
             get_execution,
             get_execution_plan,
             refine_execution_plan,
+            refine_execution_report,
             decide_approval,
             pause_execution,
             resume_execution,
