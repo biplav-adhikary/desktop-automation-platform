@@ -2,6 +2,7 @@ package com.desktopautomation.orchestrator.workflow.persistence;
 
 import com.desktopautomation.orchestrator.workflow.model.WorkflowPackage;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -136,6 +137,25 @@ public class WorkflowRepository {
                         .query((rs, rowNum) -> parseManifest(rs.getString("manifest_json")))
                         .list();
         return versions.stream().max((a, b) -> compareSemVer(a.version(), b.version()));
+    }
+
+    /**
+     * Deletes shared built-in workflow rows ({@code owner_profile_id IS NULL}) whose IDs are no
+     * longer present in {@code activeWorkflowIds}. Execution history rows are unaffected.
+     */
+    public int deleteBuiltInWorkflowsNotIn(Collection<String> activeWorkflowIds) {
+        if (activeWorkflowIds == null || activeWorkflowIds.isEmpty()) {
+            return 0;
+        }
+        List<String> ids = activeWorkflowIds.stream().distinct().toList();
+        return jdbc.sql(
+                        """
+                        DELETE FROM workflow_packages
+                        WHERE owner_profile_id IS NULL
+                          AND id NOT IN (:ids)
+                        """)
+                .param("ids", ids)
+                .update();
     }
 
     static int compareSemVer(String a, String b) {

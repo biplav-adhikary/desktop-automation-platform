@@ -8,6 +8,7 @@ pub mod keychain;
 pub mod ocr;
 pub mod permissions;
 pub mod provenance;
+pub mod vault;
 mod windows;
 
 use std::path::{Path, PathBuf};

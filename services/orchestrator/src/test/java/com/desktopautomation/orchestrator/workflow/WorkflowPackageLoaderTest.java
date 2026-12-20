@@ -195,4 +195,63 @@ class WorkflowPackageLoaderTest {
         assertEquals("2.0.0", matching.getFirst().version());
         assertEquals("AI_POWERED", matching.getFirst().executionMode().name());
     }
+
+    @Test
+    void prunesRemovedBuiltInWorkflowsWhenSyncingDirectory(@TempDir Path dir) throws IOException {
+        Path keepDir = dir.resolve("keep-wf");
+        Path removedDir = dir.resolve("removed-wf");
+        Files.createDirectories(keepDir);
+        Files.createDirectories(removedDir);
+
+        Files.writeString(
+                keepDir.resolve("workflow.json"),
+                """
+                {
+                  "schemaVersion": "1.0",
+                  "id": "keep-wf",
+                  "version": "1.0.0",
+                  "name": "Keep Workflow",
+                  "executionMode": "DETERMINISTIC",
+                  "connectivity": "OFFLINE_CAPABLE",
+                  "reversibility": "REVERSIBLE",
+                  "requiredCapabilities": [],
+                  "steps": [
+                    { "id": "s1", "type": "APPROVAL", "prompt": "ok?" }
+                  ]
+                }
+                """);
+        Files.writeString(
+                removedDir.resolve("workflow.json"),
+                """
+                {
+                  "schemaVersion": "1.0",
+                  "id": "removed-wf",
+                  "version": "1.0.0",
+                  "name": "Removed Workflow",
+                  "executionMode": "DETERMINISTIC",
+                  "connectivity": "OFFLINE_CAPABLE",
+                  "reversibility": "REVERSIBLE",
+                  "requiredCapabilities": [],
+                  "steps": [
+                    { "id": "s1", "type": "APPROVAL", "prompt": "old?" }
+                  ]
+                }
+                """);
+
+        assertEquals(2, loader.syncFromDirectory(dir, null, false));
+        assertTrue(
+                catalogService.listWorkflows("default").stream()
+                        .anyMatch(w -> w.id().equals("removed-wf")));
+
+        Files.delete(removedDir.resolve("workflow.json"));
+        Files.delete(removedDir);
+
+        assertEquals(1, loader.syncFromDirectory(dir, null, true));
+        List<WorkflowSummaryResponse> synced = catalogService.listWorkflows("default");
+        assertTrue(synced.stream().anyMatch(w -> w.id().equals("keep-wf")));
+        assertFalse(synced.stream().anyMatch(w -> w.id().equals("removed-wf")));
+
+        // Restore built-in repo workflows in the shared Spring test database.
+        loader.loadAllFromConfiguredDirectory();
+    }
 }

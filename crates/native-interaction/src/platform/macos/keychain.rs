@@ -17,6 +17,7 @@ use security_framework_sys::keychain_item::{
 };
 
 use crate::contract::{CapabilityError, CapabilityErrorCode};
+use crate::platform::macos::vault::MacOsEncryptedVault;
 use crate::secrets::{
     validate_secret_ref, SecretStore, KEYCHAIN_SERVICE_NAME, LEGACY_KEYCHAIN_SERVICE_NAME,
 };
@@ -47,6 +48,7 @@ const ERR_SEC_AUTH_FAILED: OSStatus = -25293;
 pub struct MacOsModernKeychainStore {
     data_protection_disabled: AtomicBool,
     logged_fallback: AtomicBool,
+    vault: MacOsEncryptedVault,
 }
 
 impl Default for MacOsModernKeychainStore {
@@ -60,12 +62,13 @@ impl MacOsModernKeychainStore {
         Self {
             data_protection_disabled: AtomicBool::new(false),
             logged_fallback: AtomicBool::new(false),
+            vault: MacOsEncryptedVault::new(),
         }
     }
 
     pub fn storage_mode(&self) -> &'static str {
         if self.data_protection_disabled.load(Ordering::Relaxed) {
-            "macos_secitem_dev_fallback"
+            "macos_encrypted_vault_dev_fallback"
         } else {
             "macos_data_protection_keychain"
         }
@@ -80,8 +83,8 @@ impl MacOsModernKeychainStore {
         if !self.logged_fallback.swap(true, Ordering::Relaxed) {
             eprintln!(
                 "[native-interaction] Modern Data Protection Keychain requires a signed app bundle \
-                 (errSecMissingEntitlement -34018); falling back to modern SecItem login keychain \
-                 for this unsigned dev build."
+                 (errSecMissingEntitlement -34018); using local Touch-ID-gated encrypted vault (0600) \
+                 for this unsigned build to avoid legacy Login Keychain password prompts."
             );
         }
     }
@@ -281,8 +284,9 @@ impl SecretStore for MacOsModernKeychainStore {
             }
         }
 
-        self.write_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, value, false)
-            .map_err(|status| os_status_error("save credential in macOS Keychain", status))
+        // Unsigned/ad-hoc macOS builds store credentials in our Touch-ID-gated encrypted local
+        // vault (0600) rather than legacy Login Keychain so rebuilds never trigger password dialogs.
+        self.vault.set_secret(secret_ref, value)
     }
 
     fn get_secret(&self, secret_ref: &str) -> Result<Option<String>, CapabilityError> {
@@ -303,22 +307,41 @@ impl SecretStore for MacOsModernKeychainStore {
             }
         }
 
-        // 2. Try standard modern SecItem query under primary service name.
-        if let Some(secret) = self
-            .read_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false)
-            .map_err(|status| os_status_error("read credential from macOS Keychain", status))?
-        {
+        // 2. Check the Touch-ID-gated encrypted local vault first (zero Login Keychain prompts).
+        if let Some(secret) = self.vault.get_secret(secret_ref)? {
             return Ok(Some(secret));
         }
 
-        // 3. Seamless backward-compatible fallback for pre-Spec-0008 legacy service entries.
-        if secret_ref.starts_with("llm.provider.") {
+        // 3. One-time metadata-first migration from legacy macOS Login Keychain. Only invoke
+        // `read_for_service` when attributes confirm the entry exists, then persist into `vault`
+        // so future launches never prompt for the macOS Login Keychain password again.
+        if matches!(
+            self.exists_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false),
+            Ok(true)
+        ) {
+            if let Some(secret) = self
+                .read_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false)
+                .map_err(|status| os_status_error("read credential from macOS Keychain", status))?
+            {
+                let _ = self.vault.set_secret(secret_ref, &secret);
+                return Ok(Some(secret));
+            }
+        }
+
+        // 4. Seamless backward-compatible fallback for pre-Spec-0008 legacy service entries.
+        if secret_ref.starts_with("llm.provider.")
+            && matches!(
+                self.exists_for_service(LEGACY_KEYCHAIN_SERVICE_NAME, secret_ref, false),
+                Ok(true)
+            )
+        {
             if let Some(legacy) = self
                 .read_for_service(LEGACY_KEYCHAIN_SERVICE_NAME, secret_ref, false)
                 .map_err(|status| {
                     os_status_error("read legacy credential from macOS Keychain", status)
                 })?
             {
+                let _ = self.vault.set_secret(secret_ref, &legacy);
                 return Ok(Some(legacy));
             }
         }
@@ -343,17 +366,23 @@ impl SecretStore for MacOsModernKeychainStore {
             }
         }
 
-        match self.delete_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false) {
-            Ok(removed) => deleted |= removed,
-            Err(status) => {
-                return Err(os_status_error(
-                    "delete credential from macOS Keychain",
-                    status,
-                ));
+        deleted |= self.vault.delete_secret(secret_ref)?;
+
+        if matches!(
+            self.exists_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false),
+            Ok(true)
+        ) {
+            if let Ok(removed) = self.delete_for_service(KEYCHAIN_SERVICE_NAME, secret_ref, false) {
+                deleted |= removed;
             }
         }
 
-        if secret_ref.starts_with("llm.provider.") {
+        if secret_ref.starts_with("llm.provider.")
+            && matches!(
+                self.exists_for_service(LEGACY_KEYCHAIN_SERVICE_NAME, secret_ref, false),
+                Ok(true)
+            )
+        {
             if let Ok(removed) =
                 self.delete_for_service(LEGACY_KEYCHAIN_SERVICE_NAME, secret_ref, false)
             {
@@ -379,6 +408,10 @@ impl SecretStore for MacOsModernKeychainStore {
                     ));
                 }
             }
+        }
+
+        if self.vault.has_secret(secret_ref)? {
+            return Ok(true);
         }
 
         if self
