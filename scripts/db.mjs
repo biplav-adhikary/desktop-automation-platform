@@ -29,8 +29,13 @@ function resolveDbPath() {
     );
   }
   if (IS_WINDOWS) {
-    const appData = env.APPDATA || path.join(home, "AppData", "Roaming");
-    return path.join(appData, "DesktopAutomationPlatform", "orchestrator.db");
+    const localAppData =
+      env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+    return path.join(
+      localAppData,
+      "DesktopAutomationPlatform",
+      "orchestrator.db"
+    );
   }
   const dataHome = env.XDG_DATA_HOME || path.join(home, ".local", "share");
   return path.join(dataHome, "DesktopAutomationPlatform", "orchestrator.db");

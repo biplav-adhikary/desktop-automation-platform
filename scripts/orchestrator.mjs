@@ -36,6 +36,26 @@ function resolveGraalvmEnv(baseEnv) {
     }
   }
 
+  if (!nextEnv.GRAALVM_HOME && IS_WINDOWS) {
+    const graalRoot = path.join(
+      nextEnv.ProgramFiles || "C:\\Program Files",
+      "GraalVM"
+    );
+    if (fs.existsSync(graalRoot)) {
+      const entries = fs.readdirSync(graalRoot).sort().reverse();
+      for (const entry of entries) {
+        const candidate = path.join(graalRoot, entry);
+        if (
+          fs.existsSync(path.join(candidate, "bin", "native-image.cmd")) ||
+          fs.existsSync(path.join(candidate, "bin", "native-image.exe"))
+        ) {
+          nextEnv.GRAALVM_HOME = candidate;
+          break;
+        }
+      }
+    }
+  }
+
   if (nextEnv.GRAALVM_HOME) {
     const binDir = path.join(nextEnv.GRAALVM_HOME, "bin");
     if (

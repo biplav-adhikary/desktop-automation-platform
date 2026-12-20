@@ -56,10 +56,10 @@ public class NativeSecretResolver implements SecretResolverPort {
         if (response.statusCode() == 403) {
             throw new com.desktopautomation.orchestrator.llm.domain.ModelGatewayException(
                     com.desktopautomation.orchestrator.llm.domain.ModelErrorCode.MODEL_AUTH_FAILED,
-                    "Touch ID or OS Keychain authorization was canceled or denied.",
+                    "Biometric or OS credential vault authorization was canceled or denied.",
                     true,
-                    "Approve Touch ID or your macOS password when prompted to unlock your API"
-                            + " key.");
+                    "Approve Touch ID, Windows Hello, or your device password when prompted to"
+                            + " unlock your API key.");
         }
         if (response.statusCode() != 200) {
             throw new IllegalStateException(

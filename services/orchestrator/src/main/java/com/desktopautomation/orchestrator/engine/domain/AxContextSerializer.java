@@ -54,7 +54,9 @@ public class AxContextSerializer {
         }
 
         // Security defense-in-depth: never serialize password-field values even if present.
-        if ("AXSecureTextField".equalsIgnoreCase(role)) {
+        if ("AXSecureTextField".equalsIgnoreCase(role)
+                || "UIA_PasswordField".equalsIgnoreCase(role)
+                || "PasswordField".equalsIgnoreCase(role)) {
             return;
         }
 

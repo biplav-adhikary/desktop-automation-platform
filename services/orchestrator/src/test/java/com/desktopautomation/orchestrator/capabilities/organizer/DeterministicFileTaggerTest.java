@@ -82,4 +82,19 @@ class DeterministicFileTaggerTest {
         assertEquals(ConfidenceLevel.LOW, tagger.assessConfidence("avatar.jpg", mismatch, false));
         assertTrue(mismatch.stream().anyMatch(t -> t.tag().equals("warn:extension_mismatch")));
     }
+
+    @Test
+    void recognizesWindowsInstallersAlongsideMacInstallers() {
+        List<FileTag> msi = tagger.extractTags("PowerToys.msi", "msi", Map.of(), List.of());
+        assertEquals("Installers", tagger.resolveCategory(msi, false));
+
+        List<FileTag> exeSetup =
+                tagger.extractTags("VSCodeSetup-x64.exe", "exe", Map.of(), List.of());
+        assertEquals("Installers", tagger.resolveCategory(exeSetup, false));
+        assertTrue(
+                exeSetup.stream()
+                        .anyMatch(t ->
+                                t.tag().equals("kind:installer")
+                                        && t.detail().equals("Application installer package.")));
+    }
 }
