@@ -73,7 +73,7 @@ When packaged via `pnpm package:native` or `pnpm package:app`:
    ```
 4. Artifacts are written to:
    - `target/release/bundle/macos/Deskflow.app`
-   - `target/release/bundle/dmg/Deskflow_0.1.0_aarch64.dmg`
+   - `target/release/bundle/dmg/Deskflow_1.0.0_aarch64.dmg`
 
 ### GraalVM AOT Maintenance Rule
 Every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `services/orchestrator` **must** be registered in:
@@ -97,17 +97,17 @@ Both GitHub Actions workflows under `.github/workflows/` are configured as **man
 | **Release Desktop Installers** | `.github/workflows/release.yml` | On-demand multi-platform release builder supporting selectable targets (`build_macos_arm64`, `build_macos_x64`, `build_windows_x64`), GraalVM CE 25 native compilation, pre-bundle native binary smoke tests, Tauri bundling (`.dmg`/`.app.zip` on macOS via `tauri.native.conf.json`; NSIS `.exe`/`.msi` on Windows via `tauri.native.windows.conf.json`), `SHA256SUMS.txt`, and GitHub Build Provenance attestations. |
 
 ### Cutting a Release (Step-by-Step)
-1. Align all 6 polyglot manifests to the release version locally, commit, and push to `main`:
+1. Align all 7 polyglot manifests to the release version locally, commit, and push to `main`:
    ```bash
-   pnpm version:set 0.1.0
-   pnpm version:check 0.1.0
-   git commit -am "chore(release): prepare v0.1.0"
+   pnpm version:set 1.0.0
+   pnpm version:check 1.0.0
+   git commit -am "chore(release): prepare v1.0.0"
    git push origin main
    ```
 2. Open **GitHub → Actions → Release Desktop Installers → Run workflow**:
    - Choose target platforms (`build_macos_arm64`, `build_macos_x64`, `build_windows_x64`).
    - Run first with `release_mode: dry-run` to validate compilation, native smoke tests, and download/test the workflow artifacts without creating a tag or GitHub Release.
-   - Re-run with `release_mode: draft` (recommended) or `publish` to create tag `v0.1.0`, attach installers + `SHA256SUMS.txt`, generate build provenance attestations, and compose release notes from `.github/release.yml`.
+   - Re-run with `release_mode: draft` (recommended) or `publish` to create tag `v1.0.0`, attach installers + `SHA256SUMS.txt`, generate build provenance attestations, and compose release notes from `.github/release.yml`.
 
 ### Optional Repository Secrets (macOS Code Signing & Notarization)
 The release pipeline builds unsigned open-source macOS bundles out of the box (including Gatekeeper first-launch instructions in release notes). Adding these secrets in **Settings → Secrets and variables → Actions** automatically enables Developer ID signing and notarization with zero workflow changes:

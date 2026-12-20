@@ -1,6 +1,6 @@
 [package]
 name = "native-interaction"
-version = "0.1.0"
+version = "1.0.0"
 description = "Platform-neutral desktop execution engine, control lock, and authenticated Axum capability server"
 edition = "2021"
 

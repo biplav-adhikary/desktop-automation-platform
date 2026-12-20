@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release SemVer (e.g. 0.1.0). Leave blank to use current repo version."
+        description: "Release SemVer (e.g. 1.0.0). Leave blank to use current repo version."
         type: string
         required: false
         default: ""
@@ -97,7 +97,7 @@ jobs:
             VERSION="$RAW_VERSION"
           fi
 
-          echo "==> Checking 6-manifest version parity against ${VERSION}..."
+          echo "==> Checking manifest version parity against ${VERSION}..."
           node scripts/version.mjs check "$VERSION"
 
           IS_PRERELEASE="false"
