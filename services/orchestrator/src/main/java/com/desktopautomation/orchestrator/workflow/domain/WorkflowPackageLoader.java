@@ -9,8 +9,10 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,15 +57,21 @@ public class WorkflowPackageLoader {
             log.info("No local workflows directory found; skipping package indexing.");
             return 0;
         }
-        return loadFromDirectory(dirOpt.get(), null);
+        return syncFromDirectory(dirOpt.get(), null, true);
     }
 
     public int loadFromDirectory(Path workflowsDir, String ownerProfileId) {
+        return syncFromDirectory(workflowsDir, ownerProfileId, false);
+    }
+
+    public int syncFromDirectory(
+            Path workflowsDir, String ownerProfileId, boolean pruneRemovedBuiltIns) {
         if (!Files.isDirectory(workflowsDir)) {
             return 0;
         }
 
         int loaded = 0;
+        Set<String> loadedIds = new LinkedHashSet<>();
         try (Stream<Path> children = Files.list(workflowsDir)) {
             List<Path> packageDirs = children.filter(Files::isDirectory).sorted().toList();
             for (Path pkgDir : packageDirs) {
@@ -71,18 +79,30 @@ public class WorkflowPackageLoader {
                 if (!Files.isRegularFile(manifestPath)) {
                     continue;
                 }
-                if (loadSingleManifest(manifestPath, ownerProfileId)) {
+                Optional<String> loadedId = loadManifestReturningId(manifestPath, ownerProfileId);
+                if (loadedId.isPresent()) {
+                    loadedIds.add(loadedId.get());
                     loaded++;
                 }
             }
         } catch (IOException ex) {
             log.warn("Failed to scan workflows directory '{}': {}", workflowsDir, ex.getMessage());
         }
+        if (pruneRemovedBuiltIns && ownerProfileId == null && !loadedIds.isEmpty()) {
+            int pruned = repository.deleteBuiltInWorkflowsNotIn(loadedIds);
+            if (pruned > 0) {
+                log.info("Pruned {} stale built-in workflow package(s) from SQLite.", pruned);
+            }
+        }
         log.info("Indexed {} workflow package(s) from '{}'.", loaded, workflowsDir);
         return loaded;
     }
 
     public boolean loadSingleManifest(Path manifestPath, String ownerProfileId) {
+        return loadManifestReturningId(manifestPath, ownerProfileId).isPresent();
+    }
+
+    private Optional<String> loadManifestReturningId(Path manifestPath, String ownerProfileId) {
         try {
             String rawJson = Files.readString(manifestPath, StandardCharsets.UTF_8);
             WorkflowPackage pkg = objectMapper.readValue(rawJson, WorkflowPackage.class);
@@ -92,7 +112,7 @@ public class WorkflowPackageLoader {
                         "Rejected invalid workflow manifest '{}': {}",
                         manifestPath,
                         String.join("; ", validationErrors));
-                return false;
+                return Optional.empty();
             }
             String checksum = sha256Hex(rawJson);
             repository.upsert(
@@ -101,10 +121,10 @@ public class WorkflowPackageLoader {
                     rawJson,
                     checksum,
                     manifestPath.toAbsolutePath().normalize().toString());
-            return true;
+            return Optional.of(pkg.id());
         } catch (Exception ex) {
             log.warn("Failed to load workflow manifest '{}': {}", manifestPath, ex.getMessage());
-            return false;
+            return Optional.empty();
         }
     }
 
