@@ -22,6 +22,11 @@ public final class OrganizationPathSafety {
             Pattern.compile("^[A-Za-z0-9 _&.,()-]{1,64}$");
     private static final Pattern ILLEGAL_FILENAME_CHARS =
             Pattern.compile("[/\\\\:*?\"<>|\\p{Cntrl}]");
+    private static final Set<String> WINDOWS_RESERVED_DEVICE_NAMES =
+            Set.of(
+                    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6",
+                    "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7",
+                    "LPT8", "LPT9");
 
     private OrganizationPathSafety() {}
 
@@ -54,13 +59,14 @@ public final class OrganizationPathSafety {
         String[] rawSegments = normalized.split("/");
         List<String> cleanSegments = new ArrayList<>();
         for (String seg : rawSegments) {
-            String trimmed = seg.trim();
+            String trimmed = seg.trim().replaceAll("[.\\s]+$", "");
             if (trimmed.isEmpty()) {
                 continue;
             }
             if (trimmed.equals(".")
                     || trimmed.equals("..")
                     || trimmed.startsWith(".")
+                    || isWindowsReservedName(trimmed)
                     || !SAFE_FOLDER_SEGMENT.matcher(trimmed).matches()) {
                 throw new CapabilityPolicyValidator.PolicyViolationException(
                         "Invalid folder segment '" + trimmed + "' in path '" + rawPath + "'.");
@@ -129,18 +135,36 @@ public final class OrganizationPathSafety {
         }
 
         // Strip any extension supplied by the LLM/user and re-apply the exact original extension.
-        String stem = stripExtensionIfPresent(cleaned, originalExt);
+        String stem = stripExtensionIfPresent(cleaned, originalExt).replaceAll("[.\\s]+$", "");
         if (stem.isBlank()) {
             return originalFileName;
         }
+        if (isWindowsReservedName(stem)) {
+            stem = stem + "_file";
+        }
         int maxStemLen = Math.max(8, MAX_FILENAME_LENGTH - originalExt.length());
         if (stem.length() > maxStemLen) {
-            stem = stem.substring(0, maxStemLen).trim();
+            stem = stem.substring(0, maxStemLen).replaceAll("[.\\s]+$", "");
         }
         if (stem.isBlank()) {
             return originalFileName;
         }
         return stem + originalExt;
+    }
+
+    /**
+     * Returns {@code true} when a file or folder segment matches a Windows NTFS reserved device
+     * name ({@code CON}, {@code PRN}, {@code AUX}, {@code NUL}, {@code COM1-9}, {@code LPT1-9}),
+     * including forms with an extension such as {@code CON.txt}.
+     */
+    public static boolean isWindowsReservedName(String segment) {
+        if (segment == null || segment.isBlank()) {
+            return false;
+        }
+        String trimmed = segment.trim();
+        int dot = trimmed.indexOf('.');
+        String base = (dot >= 0 ? trimmed.substring(0, dot) : trimmed).trim();
+        return WINDOWS_RESERVED_DEVICE_NAMES.contains(base.toUpperCase(Locale.ROOT));
     }
 
     /**

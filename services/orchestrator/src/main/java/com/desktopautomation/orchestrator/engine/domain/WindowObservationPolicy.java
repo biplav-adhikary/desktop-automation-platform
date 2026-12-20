@@ -17,7 +17,20 @@ public final class WindowObservationPolicy {
                     "com.apple.keychainaccess",
                     "com.apple.localauthentication.uiagent",
                     "com.apple.loginwindow",
-                    "com.apple.passwords");
+                    "com.apple.passwords",
+                    "consent.exe",
+                    "credentialuibroker.exe",
+                    "logonui.exe",
+                    "lockapp.exe",
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepassxc.exe",
+                    "keepass.exe",
+                    "dashlane.exe",
+                    "lastpass.exe",
+                    "nordpass.exe",
+                    "enpass.exe",
+                    "roboform.exe");
 
     private static final List<String> HARD_EXCLUDED_BUNDLE_PREFIXES =
             List.of(
@@ -57,8 +70,12 @@ public final class WindowObservationPolicy {
                 || lowerName.equals("1password")
                 || lowerName.equals("bitwarden")
                 || lowerName.equals("keepassxc")
+                || lowerName.equals("keepass")
                 || lowerName.equals("keychain access")
-                || lowerName.equals("passwords")) {
+                || lowerName.equals("passwords")
+                || lowerName.equals("windows security")
+                || lowerName.equals("user account control")
+                || lowerName.equals("credential manager")) {
             return true;
         }
         return false;

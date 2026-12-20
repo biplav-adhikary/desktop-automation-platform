@@ -60,8 +60,15 @@ public class SqliteDatasourceConfig {
     }
 
     private static Path defaultDatabasePath() {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        String home = System.getProperty("user.home", ".");
+        return resolveDefaultDatabasePath(
+                System.getProperty("os.name", ""),
+                System.getProperty("user.home", "."),
+                System.getenv("LOCALAPPDATA"));
+    }
+
+    static Path resolveDefaultDatabasePath(String osName, String userHome, String localAppData) {
+        String os = osName == null ? "" : osName.toLowerCase();
+        String home = (userHome == null || userHome.isBlank()) ? "." : userHome;
         if (os.contains("mac")) {
             return Path.of(
                     home,
@@ -69,6 +76,13 @@ public class SqliteDatasourceConfig {
                     "Application Support",
                     "DesktopAutomationPlatform",
                     "orchestrator.db");
+        }
+        if (os.contains("win")) {
+            if (localAppData != null && !localAppData.isBlank()) {
+                return Path.of(localAppData.trim(), "DesktopAutomationPlatform", "orchestrator.db");
+            }
+            return Path.of(
+                    home, "AppData", "Local", "DesktopAutomationPlatform", "orchestrator.db");
         }
         return Path.of(home, ".local", "share", "desktop-automation-platform", "orchestrator.db");
     }

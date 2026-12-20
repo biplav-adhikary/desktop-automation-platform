@@ -47,6 +47,30 @@ export function buildEnv(extraEnv = {}) {
     }
   }
 
+  if (!env.JAVA_HOME && IS_WINDOWS) {
+    const programFiles = env.ProgramFiles || "C:\\Program Files";
+    const vendorRoots = [
+      path.join(programFiles, "Eclipse Adoptium"),
+      path.join(programFiles, "Microsoft"),
+    ];
+    for (const root of vendorRoots) {
+      if (!fs.existsSync(root)) continue;
+      const jdks = fs
+        .readdirSync(root)
+        .filter((name) => name.toLowerCase().startsWith("jdk-"))
+        .sort()
+        .reverse();
+      for (const jdk of jdks) {
+        const candidate = path.join(root, jdk);
+        if (fs.existsSync(path.join(candidate, "bin", "java.exe"))) {
+          env.JAVA_HOME = candidate;
+          break;
+        }
+      }
+      if (env.JAVA_HOME) break;
+    }
+  }
+
   if (env.JAVA_HOME) {
     prependToPath(env, path.join(env.JAVA_HOME, "bin"));
   }

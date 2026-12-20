@@ -281,4 +281,43 @@ class WindowObservationServiceTest {
         }
         assertTrue(store.get("default", snap.snapshotId()).isEmpty());
     }
+
+    @Test
+    void excludesWindowsProtectedProcessesAndUiaPasswordFields() {
+        assertTrue(
+                com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy
+                        .isSelfOrProtectedApp("consent.exe", "User Account Control"));
+        assertTrue(
+                com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy
+                        .isSelfOrProtectedApp("1Password.exe", "1Password"));
+        assertTrue(
+                com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy
+                        .isSelfOrProtectedApp("Bitwarden.exe", "Bitwarden"));
+        assertTrue(
+                com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy
+                        .isSelfOrProtectedApp("keepassxc.exe", "KeePassXC"));
+        assertFalse(
+                com.desktopautomation.orchestrator.engine.domain.WindowObservationPolicy
+                        .isSelfOrProtectedApp("msedge.exe", "Microsoft Edge"));
+
+        AxContextSerializer serializer = new AxContextSerializer();
+        AxContextSerializer.SerializedAxContext serialized =
+                serializer.serialize(
+                        Map.of(
+                                "role",
+                                "AXWindow",
+                                "title",
+                                "Edge",
+                                "children",
+                                List.of(
+                                        Map.of(
+                                                "role",
+                                                "UIA_PasswordField",
+                                                "value",
+                                                "windows-secret-never-emit"),
+                                        Map.of("role", "AXStaticText", "value", "Public specs"))),
+                        1000);
+        assertFalse(serialized.text().contains("windows-secret-never-emit"));
+        assertTrue(serialized.text().contains("Public specs"));
+    }
 }

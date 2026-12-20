@@ -221,20 +221,31 @@ public class DeterministicFileTagger {
         matchKeywordPack(tags, "context:work", WORK_KEYWORDS, normalizedName, snippet);
         matchKeywordPack(tags, "context:personal", PERSONAL_KEYWORDS, normalizedName, snippet);
 
-        // 6. Installers
+        // 6. Installers (macOS + Windows)
         String detectedCategory =
                 inspectItem != null && inspectItem.get("detectedCategory") instanceof String c
                         ? c
                         : null;
+        boolean isWindowsExeInstaller =
+                "exe".equals(extension)
+                        && (containsTokenOrPhrase(normalizedName, "setup")
+                                || containsTokenOrPhrase(normalizedName, "installer")
+                                || containsTokenOrPhrase(normalizedName, "install")
+                                || containsTokenOrPhrase(normalizedName, "update")
+                                || containsTokenOrPhrase(normalizedName, "win64")
+                                || containsTokenOrPhrase(normalizedName, "win32")
+                                || containsTokenOrPhrase(normalizedName, "x64")
+                                || containsTokenOrPhrase(normalizedName, "arm64"));
         if ("dmg".equals(extension)
                 || "pkg".equals(extension)
+                || "msi".equals(extension)
+                || "msix".equals(extension)
+                || "appx".equals(extension)
+                || isWindowsExeInstaller
                 || "INSTALLER".equals(detectedCategory)) {
             tags.add(
                     new FileTag(
-                            "kind:installer",
-                            "EXTENSION",
-                            0.92,
-                            "macOS application installer package."));
+                            "kind:installer", "EXTENSION", 0.92, "Application installer package."));
         }
 
         // 7. Magic-byte / extension mismatch warning & content type tag
