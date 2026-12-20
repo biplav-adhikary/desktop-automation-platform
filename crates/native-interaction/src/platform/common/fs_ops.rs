@@ -51,6 +51,24 @@ pub fn list_directory(path: &Path) -> Result<Vec<FsEntry>, CapabilityError> {
     Ok(result)
 }
 
+fn is_hidden_entry(name: &str, sym_meta: &std::fs::Metadata) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+        if (sym_meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0 {
+            return true;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = sym_meta;
+    false
+}
+
 /// Performs a bounded directory scan with symlink escape protection and active-download flagging.
 pub fn scan_directory(
     root: &Path,
@@ -90,7 +108,7 @@ pub fn scan_directory(
             }
 
             let name = child.file_name().to_string_lossy().to_string();
-            if name == ".DS_Store" || (!include_hidden && name.starts_with('.')) {
+            if is_disposable_os_metadata_file(&name) {
                 continue;
             }
 
@@ -99,6 +117,9 @@ pub fn scan_directory(
                 skipped_count += 1;
                 continue;
             };
+            if !include_hidden && is_hidden_entry(&name, &sym_meta) {
+                continue;
+            }
             let is_symlink = sym_meta.file_type().is_symlink();
 
             // Verify symlinks never escape granted scope.allowedPaths.
@@ -136,7 +157,7 @@ pub fn scan_directory(
                 .strip_prefix(root)
                 .unwrap_or(&child_path)
                 .to_string_lossy()
-                .to_string();
+                .replace('\\', "/");
 
             entries.push(FsScannedEntry {
                 path: child_path.to_string_lossy().to_string(),
@@ -449,6 +470,16 @@ pub fn rmdir_if_empty(
 
     // Remove disposable OS metadata files only after verifying zero user files/dirs remain.
     for metadata_file in disposable_metadata_paths {
+        // Clear read-only attribute first so Windows NTFS system metadata (e.g. desktop.ini,
+        // Thumbs.db) can be cleaned up without PermissionDenied.
+        if let Ok(m) = std::fs::metadata(&metadata_file) {
+            let mut perms = m.permissions();
+            if perms.readonly() {
+                #[allow(clippy::permissions_set_readonly_false)]
+                perms.set_readonly(false);
+                let _ = std::fs::set_permissions(&metadata_file, perms);
+            }
+        }
         std::fs::remove_file(&metadata_file).map_err(|err| CapabilityError {
             code: CapabilityErrorCode::InternalError,
             message: format!(
@@ -520,7 +551,22 @@ pub fn move_entry(
         });
     }
 
-    std::fs::rename(source, destination).map_err(|err| CapabilityError {
+    let rename_res = {
+        #[cfg(target_os = "windows")]
+        {
+            if destination.exists() && overwrite {
+                crate::platform::windows::fs::replace_file_atomic(source, destination)
+            } else {
+                std::fs::rename(source, destination)
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            std::fs::rename(source, destination)
+        }
+    };
+
+    rename_res.map_err(|err| CapabilityError {
         code: CapabilityErrorCode::InternalError,
         message: format!(
             "Failed to move '{}' to '{}': {err}",
@@ -786,5 +832,58 @@ fn normalize_snippet(raw: &str, max_chars: usize) -> Option<String> {
         None
     } else {
         Some(collapsed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_skips_os_metadata_and_normalizes_relative_paths() {
+        let tmp = std::env::temp_dir().join(format!("dap-fsops-scan-{}", std::process::id()));
+        let sub = tmp.join("Nested");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(tmp.join(".DS_Store"), b"junk").unwrap();
+        std::fs::write(tmp.join("Thumbs.db"), b"junk").unwrap();
+        std::fs::write(tmp.join("desktop.ini"), b"junk").unwrap();
+        std::fs::write(sub.join("notes.txt"), b"hello").unwrap();
+
+        let root = std::fs::canonicalize(&tmp).unwrap();
+        let res = scan_directory(&root, std::slice::from_ref(&root), 4, false, 100).unwrap();
+        let rel_paths: Vec<&str> = res
+            .entries
+            .iter()
+            .map(|e| e.relative_path.as_str())
+            .collect();
+        assert!(rel_paths.contains(&"Nested"));
+        assert!(rel_paths.contains(&"Nested/notes.txt"));
+        assert!(!rel_paths.iter().any(|p| p.contains("Thumbs.db")));
+        assert!(!rel_paths.iter().any(|p| p.contains("desktop.ini")));
+        assert!(!rel_paths.iter().any(|p| p.contains(".DS_Store")));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn rmdir_if_empty_removes_readonly_windows_metadata_files() {
+        let tmp = std::env::temp_dir().join(format!("dap-fsops-rmdir-{}", std::process::id()));
+        let child = tmp.join("empty_with_meta");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&child).unwrap();
+        let meta_file = child.join("desktop.ini");
+        std::fs::write(&meta_file, b"[.ShellClassInfo]").unwrap();
+        let mut perms = std::fs::metadata(&meta_file).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&meta_file, perms).unwrap();
+
+        let root = std::fs::canonicalize(&tmp).unwrap();
+        let target = std::fs::canonicalize(&child).unwrap();
+        let removed = rmdir_if_empty(&target, &[root]).unwrap();
+        assert!(removed.removed);
+        assert!(!target.exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

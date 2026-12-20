@@ -16,6 +16,22 @@ const RESTRICTED_BUNDLE_IDS: &[&str] = &[
     "com.apple.Passwords",
 ];
 
+const RESTRICTED_WINDOWS_EXECUTABLES: &[&str] = &[
+    "consent.exe",
+    "credentialuibroker.exe",
+    "logonui.exe",
+    "lockapp.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "keepassxc.exe",
+    "keepass.exe",
+    "dashlane.exe",
+    "lastpass.exe",
+    "nordpass.exe",
+    "enpass.exe",
+    "roboform.exe",
+];
+
 const RESTRICTED_BUNDLE_PREFIXES: &[&str] = &[
     "com.1password.",
     "com.agilebits.",
@@ -26,19 +42,65 @@ const RESTRICTED_BUNDLE_PREFIXES: &[&str] = &[
     "com.nordpass.",
 ];
 
-/// Returns `true` when `bundle_id` belongs to a protected OS security prompt or password manager.
+/// Returns `true` when `bundle_id` (or Windows executable name) belongs to a protected OS
+/// security prompt or password manager.
 pub fn is_restricted_bundle_id(bundle_id: &str) -> bool {
     let trimmed = bundle_id.trim();
     if trimmed.is_empty() {
         return false;
     }
     let lower = trimmed.to_ascii_lowercase();
+    let basename = lower.rsplit(['\\', '/']).next().unwrap_or(lower.as_str());
     RESTRICTED_BUNDLE_IDS
         .iter()
         .any(|restricted| restricted.eq_ignore_ascii_case(trimmed))
+        || RESTRICTED_WINDOWS_EXECUTABLES
+            .iter()
+            .any(|restricted| *restricted == lower || *restricted == basename)
         || RESTRICTED_BUNDLE_PREFIXES
             .iter()
             .any(|prefix| lower.starts_with(prefix))
+}
+
+/// Strips Windows extended-length verbatim prefixes (`\\?\C:\...` and `\\?\UNC\server\share`)
+/// when the resulting path stays within traditional Win32 length limits (`<= 248` chars).
+///
+/// Leaves POSIX paths and Windows long paths (`> 248` chars) untouched so OS APIs continue
+/// working seamlessly without leaking ugly `\\?\` prefixes into the UI or breaking `explorer.exe`.
+pub fn strip_windows_verbatim_prefix(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        let candidate = format!(r"\\{rest}");
+        if candidate.len() <= 248 {
+            return candidate;
+        }
+        return raw.to_string();
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'\\'
+            && rest.len() <= 248
+        {
+            return rest.to_string();
+        }
+    }
+    raw.to_string()
+}
+
+/// Normalizes a canonicalized path for cross-layer consistency (strips Windows `\\?\` verbatim
+/// prefix when safe; no-op on macOS/Linux).
+pub fn normalize_canonical_path(path: PathBuf) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let normalized = strip_windows_verbatim_prefix(&path.to_string_lossy());
+        PathBuf::from(normalized)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        path
+    }
 }
 
 pub fn truncate_untrusted_text(value: Option<String>) -> Option<String> {
@@ -94,9 +156,12 @@ pub fn validate_target_app_allowed(
 }
 
 pub fn validate_element_role_not_sensitive(role: &str) -> Result<(), CapabilityError> {
-    if role.eq_ignore_ascii_case("AXSecureTextField") {
+    if role.eq_ignore_ascii_case("AXSecureTextField")
+        || role.eq_ignore_ascii_case("UIA_PasswordField")
+        || role.eq_ignore_ascii_case("PasswordField")
+    {
         return Err(unsafe_target_error(
-            "Interacting with secure password fields (AXSecureTextField) is blocked by default.",
+            "Interacting with secure password fields is blocked by default.",
         ));
     }
     Ok(())
@@ -113,9 +178,12 @@ pub fn validate_hotkey_allowed(key: &str, modifiers: &[String]) -> Result<(), Ca
         });
     }
 
-    let has_cmd = modifiers
-        .iter()
-        .any(|m| matches!(m.to_ascii_lowercase().as_str(), "cmd" | "command" | "meta"));
+    let has_cmd = modifiers.iter().any(|m| {
+        matches!(
+            m.to_ascii_lowercase().as_str(),
+            "cmd" | "command" | "meta" | "win" | "windows" | "super"
+        )
+    });
     let has_ctrl = modifiers
         .iter()
         .any(|m| matches!(m.to_ascii_lowercase().as_str(), "ctrl" | "control"));
@@ -135,9 +203,25 @@ pub fn validate_hotkey_allowed(key: &str, modifiers: &[String]) -> Result<(), Ca
     if has_cmd && has_shift && normalized_key == "q" {
         return Err(unsafe_target_error("System logout shortcut is blocked."));
     }
-    if has_cmd && has_alt && normalized_key == "escape" {
+    if has_cmd && has_alt && matches!(normalized_key.as_str(), "escape" | "esc") {
         return Err(unsafe_target_error(
             "System Force Quit shortcut is blocked.",
+        ));
+    }
+    // Block Windows Secure Attention Sequence, screen-lock (Win+L), and Task Manager chords.
+    if has_ctrl && has_alt && matches!(normalized_key.as_str(), "delete" | "del") {
+        return Err(unsafe_target_error(
+            "System security shortcut (Ctrl+Alt+Delete) is blocked.",
+        ));
+    }
+    if has_cmd && normalized_key == "l" {
+        return Err(unsafe_target_error(
+            "System lock-screen shortcut (Win+L) is blocked.",
+        ));
+    }
+    if has_ctrl && has_shift && matches!(normalized_key.as_str(), "escape" | "esc") {
+        return Err(unsafe_target_error(
+            "System Task Manager shortcut (Ctrl+Shift+Escape) is blocked.",
         ));
     }
     Ok(())
@@ -160,14 +244,14 @@ pub fn canonicalize_allowed_roots(
                 "Allowed scope path '{raw}' must be absolute."
             )));
         }
-        let canonical = std::fs::canonicalize(p).map_err(|err| {
+        let canonical = normalize_canonical_path(std::fs::canonicalize(p).map_err(|err| {
             unsafe_target_error(&format!(
                 "Allowed scope path '{raw}' could not be canonicalized: {err}"
             ))
-        })?;
+        })?);
         if canonical.parent().is_none() {
             return Err(unsafe_target_error(
-                "Root filesystem '/' cannot be granted as an allowed scope.",
+                "Root filesystem cannot be granted as an allowed scope.",
             ));
         }
         roots.push(canonical);
@@ -185,12 +269,14 @@ pub fn resolve_existing_scoped_path(
     if !candidate.is_absolute() {
         return Err(unsafe_target_error("Filesystem paths must be absolute."));
     }
-    let canonical = std::fs::canonicalize(candidate).map_err(|err| CapabilityError {
-        code: CapabilityErrorCode::InvalidRequest,
-        message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
-        retryable: false,
-        recovery_hint: None,
-    })?;
+    let canonical = normalize_canonical_path(std::fs::canonicalize(candidate).map_err(|err| {
+        CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
+            retryable: false,
+            recovery_hint: None,
+        }
+    })?);
     ensure_within_roots(&canonical, allowed_roots)?;
     Ok(canonical)
 }
@@ -210,12 +296,14 @@ pub fn resolve_destination_scoped_path(
     let file_name = candidate
         .file_name()
         .ok_or_else(|| unsafe_target_error("Destination path must include a target file name."))?;
-    let canonical_parent = std::fs::canonicalize(parent).map_err(|err| CapabilityError {
-        code: CapabilityErrorCode::InvalidRequest,
-        message: format!("Destination parent directory cannot be resolved: {err}"),
-        retryable: false,
-        recovery_hint: None,
-    })?;
+    let canonical_parent = normalize_canonical_path(std::fs::canonicalize(parent).map_err(
+        |err| CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!("Destination parent directory cannot be resolved: {err}"),
+            retryable: false,
+            recovery_hint: None,
+        },
+    )?);
     ensure_within_roots(&canonical_parent, allowed_roots)?;
     Ok(canonical_parent.join(file_name))
 }
@@ -233,12 +321,15 @@ pub fn resolve_new_scoped_path(
     }
 
     if candidate.exists() || candidate.symlink_metadata().is_ok() {
-        let canonical = std::fs::canonicalize(candidate).map_err(|err| CapabilityError {
-            code: CapabilityErrorCode::InvalidRequest,
-            message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
-            retryable: false,
-            recovery_hint: None,
-        })?;
+        let canonical =
+            normalize_canonical_path(std::fs::canonicalize(candidate).map_err(|err| {
+                CapabilityError {
+                    code: CapabilityErrorCode::InvalidRequest,
+                    message: format!("Target path '{raw_path}' cannot be resolved: {err}"),
+                    retryable: false,
+                    recovery_hint: None,
+                }
+            })?);
         ensure_within_roots(&canonical, allowed_roots)?;
         return Ok(canonical);
     }
@@ -257,12 +348,14 @@ pub fn resolve_new_scoped_path(
             .to_path_buf();
     }
 
-    let mut resolved = std::fs::canonicalize(&cursor).map_err(|err| CapabilityError {
-        code: CapabilityErrorCode::InvalidRequest,
-        message: format!("Target ancestor cannot be resolved: {err}"),
-        retryable: false,
-        recovery_hint: None,
-    })?;
+    let mut resolved = normalize_canonical_path(std::fs::canonicalize(&cursor).map_err(|err| {
+        CapabilityError {
+            code: CapabilityErrorCode::InvalidRequest,
+            message: format!("Target ancestor cannot be resolved: {err}"),
+            retryable: false,
+            recovery_hint: None,
+        }
+    })?);
     ensure_within_roots(&resolved, allowed_roots)?;
     for segment in pending_segments.into_iter().rev() {
         resolved.push(segment);
@@ -461,5 +554,49 @@ mod tests {
         assert!(resolve_new_scoped_path(&escape.to_string_lossy(), &roots).is_err());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn strips_windows_verbatim_prefix_when_within_legacy_length_limit() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\C:\Users\biplav\Downloads"),
+            r"C:\Users\biplav\Downloads"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\UNC\nas\share\reports\q4.pdf"),
+            r"\\nas\share\reports\q4.pdf"
+        );
+        let long_path = format!(r"\\?\C:\{}", "a\\".repeat(130) + "file.txt");
+        assert_eq!(strip_windows_verbatim_prefix(&long_path), long_path);
+        assert_eq!(
+            strip_windows_verbatim_prefix("/Users/biplav/Downloads"),
+            "/Users/biplav/Downloads"
+        );
+    }
+
+    #[test]
+    fn rejects_windows_protected_executables_password_roles_and_system_hotkeys() {
+        let scope = InvocationScope::default();
+        for exe in [
+            "consent.exe",
+            "CredentialUIBroker.exe",
+            "LogonUI.exe",
+            "LockApp.exe",
+            "1Password.exe",
+            "Bitwarden.exe",
+            "KeePassXC.exe",
+            r"C:\Program Files\Bitwarden\Bitwarden.exe",
+        ] {
+            let err = validate_target_app_allowed(100, 202, Some(exe), &scope)
+                .expect_err("Windows protected executable must be rejected");
+            assert_eq!(err.code, CapabilityErrorCode::UnsafeTargetRejected);
+        }
+
+        assert!(validate_element_role_not_sensitive("UIA_PasswordField").is_err());
+        assert!(validate_element_role_not_sensitive("PasswordField").is_err());
+        assert!(validate_hotkey_allowed("delete", &["ctrl".into(), "alt".into()]).is_err());
+        assert!(validate_hotkey_allowed("l", &["win".into()]).is_err());
+        assert!(validate_hotkey_allowed("escape", &["ctrl".into(), "shift".into()]).is_err());
+        assert!(validate_hotkey_allowed("c", &["ctrl".into()]).is_ok());
     }
 }

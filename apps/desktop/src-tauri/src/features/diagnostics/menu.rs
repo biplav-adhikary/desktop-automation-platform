@@ -68,6 +68,12 @@ pub fn build_app_menu(
         builder.item(&app_menu)
     };
 
+    #[cfg(not(target_os = "macos"))]
+    let builder = {
+        let file_menu = SubmenuBuilder::new(app, "File").quit().build()?;
+        builder.item(&file_menu)
+    };
+
     builder
         .item(&edit_menu)
         .item(&window_menu)

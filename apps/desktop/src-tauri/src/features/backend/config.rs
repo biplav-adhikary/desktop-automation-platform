@@ -57,20 +57,25 @@ pub fn validate_loopback_dev_url(raw: &str) -> Result<(String, u16), String> {
 
 /// Resolves the `java` executable from `JAVA_HOME`, standard macOS Temurin path, or `PATH`.
 pub fn resolve_java_binary() -> PathBuf {
+    let java_bin = if cfg!(windows) { "java.exe" } else { "java" };
     if let Ok(java_home) = std::env::var("JAVA_HOME") {
-        let candidate = PathBuf::from(java_home).join("bin").join("java");
+        let candidate = PathBuf::from(java_home).join("bin").join(java_bin);
         if candidate.is_file() {
             return candidate;
         }
     }
 
-    let mac_temurin =
-        PathBuf::from("/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home/bin/java");
-    if mac_temurin.is_file() {
-        return mac_temurin;
+    #[cfg(target_os = "macos")]
+    {
+        let mac_temurin = PathBuf::from(
+            "/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home/bin/java",
+        );
+        if mac_temurin.is_file() {
+            return mac_temurin;
+        }
     }
 
-    PathBuf::from("java")
+    PathBuf::from(java_bin)
 }
 
 /// Resolves the orchestrator launch target, preferring a compiled native binary unless JVM mode
