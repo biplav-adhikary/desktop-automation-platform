@@ -975,10 +975,6 @@ public class WorkflowRuntimeService {
                     && applyStep.get("result") instanceof Map<?, ?> applyResult) {
                 summary.put("applyResult", applyResult);
             }
-            if (stepsCompleted.get("verify_citations") instanceof Map<?, ?> searchStep
-                    && searchStep.get("result") instanceof Map<?, ?> searchResult) {
-                summary.put("documentSearchResult", searchResult);
-            }
             if (stepsCompleted.get("analyze_folder") instanceof Map<?, ?> auditStep
                     && auditStep.get("result") instanceof Map<?, ?> auditReport) {
                 summary.put("folderAuditReport", auditReport);

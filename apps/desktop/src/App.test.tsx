@@ -37,15 +37,16 @@ const SAMPLE_WORKFLOWS: workflowClient.WorkflowSummary[] = [
     ],
   },
   {
-    id: "document-finder",
+    id: "compare-and-decide",
     version: "1.0.0",
-    name: "Document Finder",
-    description: "Find local documents with natural language.",
-    category: "documents",
+    name: "Cross-Window Compare & Decide",
+    description:
+      "Compare tabs, open windows, and local documents side by side.",
+    category: "decisions",
     executionMode: "AI_POWERED",
-    connectivity: "ONLINE_REQUIRED",
-    reversibility: "IRREVERSIBLE",
-    requiredCapabilities: ["native.fs.scan@1", "llm.reason@1"],
+    connectivity: "EITHER",
+    reversibility: "REVERSIBLE",
+    requiredCapabilities: ["native.ax.inspect@1", "llm.reason@1"],
   },
 ];
 
@@ -363,11 +364,13 @@ describe("App", () => {
 
     renderApp();
 
-    // Renders both custom widget and schema-driven fallback widget
+    // Renders both custom widget and AI-powered workflow widget
     expect(
       await screen.findByText("Smart Workspace Organizer"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Document Finder")).toBeInTheDocument();
+    expect(
+      screen.getByText("Cross-Window Compare & Decide"),
+    ).toBeInTheDocument();
 
     // User-friendly "Rule-Based" and unified "AI-Powered" labels replace Deterministic/Hybrid
     expect(screen.getAllByText("Rule-Based").length).toBeGreaterThanOrEqual(1);
@@ -388,13 +391,15 @@ describe("App", () => {
       within(categoryBar).getByRole("button", { name: /Cleanup/i }),
     );
     expect(screen.getByText("Smart Workspace Organizer")).toBeInTheDocument();
-    expect(screen.queryByText("Document Finder")).toBeNull();
+    expect(screen.queryByText("Cross-Window Compare & Decide")).toBeNull();
 
     // Reset back to All Topics
     fireEvent.click(
       within(categoryBar).getByRole("button", { name: /All Topics/i }),
     );
-    expect(screen.getByText("Document Finder")).toBeInTheDocument();
+    expect(
+      screen.getByText("Cross-Window Compare & Decide"),
+    ).toBeInTheDocument();
 
     // ⌘K opens the Command Palette
     fireEvent.keyDown(window, { key: "k", metaKey: true });

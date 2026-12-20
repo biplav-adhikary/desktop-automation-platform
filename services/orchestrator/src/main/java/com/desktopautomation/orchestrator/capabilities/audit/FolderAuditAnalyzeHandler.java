@@ -870,34 +870,6 @@ public class FolderAuditAnalyzeHandler implements LocalCapabilityHandler {
                             aiOrgPrefill));
         }
 
-        if (sensitiveFilesCount > 0 || legacyInstallers > 0 || staleFilesCount >= 5) {
-            Map<String, Object> finderPrefill = new LinkedHashMap<>();
-            finderPrefill.put("targetDirectory", rootDir);
-            finderPrefill.put("includeSubfolders", includeSubfolders);
-            String title =
-                    sensitiveFilesCount > 0
-                            ? "Locate & review sensitive or official documents"
-                            : "Search inside this folder by topic or content";
-            String impact =
-                    sensitiveFilesCount > 0
-                            ? sensitiveFilesCount
-                                    + " sensitive/official file(s) flagged — inspect or locate"
-                                    + " specific records quickly"
-                            : staleFilesCount
-                                    + " file(s) older than "
-                                    + staleThresholdDays
-                                    + " days — find what still matters before archiving";
-            recs.add(
-                    new AuditRecommendation(
-                            "rec_document_finder",
-                            sensitiveFilesCount > 0 ? "HIGH" : "INFO",
-                            title,
-                            impact,
-                            "HANDOFF_WORKFLOW",
-                            "document-finder",
-                            finderPrefill));
-        }
-
         if (reclaimableBytes > 0 && legacyInstallers > 0) {
             recs.add(
                     new AuditRecommendation(

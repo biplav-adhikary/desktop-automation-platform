@@ -73,12 +73,6 @@ Designs meaningful, custom folder hierarchies for messy workspaces while keeping
 - **Conversational Plan Refinement:** Before approving, chat directly inside the preview panel (e.g., *"Merge Receipts and Invoices into Finance/Bills"* or *"Keep screenshots at the top level"*). Nothing touches your disk until you click **Approve & Apply**.
 - **Bottom-Up Empty Subfolder Cleanup + 1-Click Undo:** Safely removes emptied source folders and records everything in the local rollback journal.
 
-### AI Document & Screenshot Finder (`AI-Powered` · `Documents`)
-Search a local folder in plain English:
-- Extracts text locally from PDFs, `.docx`/Office docs, Markdown/text notes, and screenshots (using on-device **Apple Vision OCR**).
-- Ranks the top matching files using your configured AI model and deterministically verifies every citation against real scanned files.
-- Open matches directly in their default app or **Reveal in Finder** with one click.
-
 ### Folder Audit (`Rule-Based` · `Insights`)
 Quickly inspects a selected folder and generates a clean breakdown of files, folders, sizes, and file-type distribution after optional confirmation.
 

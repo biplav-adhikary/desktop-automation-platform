@@ -35,8 +35,8 @@ Most AI desktop tools drop you into a blank chatbot or ask for blanket shell acc
 | --- | --- | --- | --- | --- |
 | **Smart Workspace Organizer** | `Rule-Based` | `Cleanup` | Multi-signal file tagging (filename patterns, magic bytes, text headers, macOS download provenance), exact SHA-256 duplicate isolation, interactive preview tree, and bottom-up empty subfolder cleanup. | Preview + 1-click Undo · Zero LLM calls |
 | **AI Folder Organizer** | `AI-Powered` | `Cleanup` | Combines a local **Privacy Shield** (redacting code & sensitive keys/IDs) and custom ignore patterns with AI-designed folder trees, **conversational refinement** in preview, opt-in smart renaming, and deterministic execution. | Preview + Privacy Shield + 1-click Undo |
-| **AI Document & Screenshot Finder** | `AI-Powered` | `Documents` | Natural-language search across PDFs, Office docs, notes, and screenshots using on-device Apple Vision OCR + AI semantic ranking with deterministic citation verification. | Read-only · Verified file citations |
-| **Folder & Workspace Audit** | `AI-Powered` *(Offline-First)* | `Insights` | Deterministic 0–100 Workspace Health Score, reclaimable space & exact SHA-256 duplicate analysis, privacy/hygiene & version-sprawl alerts, optional Privacy-Shielded AI Executive Brief, and 1-click handoff to Organize/Find workflows. | Read-only · Offline-first · 1-click workflow handoffs |
+| **Cross-Window Compare & Decide** | `AI-Powered` | `Decisions` | Captures live browser tabs & open windows via macOS Accessibility alongside optional local PDFs/quotes, scrubs secrets with Privacy Shield, and renders interactive HTML+CSS comparisons inside a sandboxed **Comparison Studio** with versioned follow-up Q&A. | Read-only · Privacy Shield · Zero-JS Sandboxed Iframe |
+| **Folder & Workspace Audit** | `AI-Powered` *(Offline-First)* | `Insights` | Deterministic 0–100 Workspace Health Score, reclaimable space & exact SHA-256 duplicate analysis, privacy/hygiene & version-sprawl alerts, optional Privacy-Shielded AI Executive Brief, and 1-click handoff to Organize workflows. | Read-only · Offline-first · 1-click workflow handoffs |
 
 ---
 

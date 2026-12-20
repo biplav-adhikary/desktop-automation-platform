@@ -28,11 +28,11 @@ const WORKFLOWS: WorkflowSummary[] = [
     requiredCapabilities: [],
   },
   {
-    id: "document-finder",
+    id: "compare-and-decide",
     version: "1.0.0",
-    name: "AI Document & Screenshot Finder",
-    description: "Semantic document finder",
-    category: "documents",
+    name: "Cross-Window Compare & Decide",
+    description: "Compare open tabs, windows, and local documents side by side",
+    category: "decisions",
     executionMode: "AI_POWERED",
     connectivity: "EITHER",
     reversibility: "REVERSIBLE",
@@ -101,19 +101,19 @@ describe("WorkflowHomeView mode and category filters", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText("AI Folder Organizer")).toBeInTheDocument();
     expect(
-      screen.getByText("AI Document & Screenshot Finder"),
+      screen.getByText("Cross-Window Compare & Decide"),
     ).toBeInTheDocument();
     expect(screen.getByText("Folder & Workspace Audit")).toBeInTheDocument();
 
-    // Select Documents topic under AI-Powered, then switch to Rule-Based -> auto-resets topic cleanly
+    // Select Decisions topic under AI-Powered, then switch to Rule-Based -> auto-resets topic cleanly
     const topicGroup = screen.getByRole("group", {
       name: /Filter workflows by category/i,
     });
     fireEvent.click(
-      within(topicGroup).getByRole("button", { name: /Documents/i }),
+      within(topicGroup).getByRole("button", { name: /Decisions/i }),
     );
     expect(
-      screen.getByText("AI Document & Screenshot Finder"),
+      screen.getByText("Cross-Window Compare & Decide"),
     ).toBeInTheDocument();
     expect(screen.queryByText("AI Folder Organizer")).not.toBeInTheDocument();
 
