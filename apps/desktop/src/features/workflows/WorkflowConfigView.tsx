@@ -143,7 +143,9 @@ export function WorkflowConfigView({
       ? "Touch ID"
       : sessionStatus?.biometryType === "face_id"
         ? "Face ID"
-        : "Device Auth";
+        : sessionStatus?.biometryType === "windows_hello"
+          ? "Windows Hello"
+          : "Device Auth";
 
   const handleLaunchWorkflow = async (payload: StartExecutionPayload) => {
     const aiWillRun =

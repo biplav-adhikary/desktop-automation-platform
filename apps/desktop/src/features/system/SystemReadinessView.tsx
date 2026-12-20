@@ -243,23 +243,61 @@ export function SystemReadinessView({
               <>
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[var(--text-secondary)]">
-                    UI Automation (Optional)
+                    {platform.isWindows
+                      ? "Windows UI Automation"
+                      : "UI Automation (Optional)"}
                   </dt>
                   <dd className="flex items-center gap-2">
                     <Badge variant={axGranted ? "success" : "neutral"}>
                       {axGranted ? "Available" : "Optional"}
                     </Badge>
+                    {platform.isWindows &&
+                      tauriAvailable &&
+                      engineStatus?.permissions.accessibilitySettingsUri && (
+                        <button
+                          type="button"
+                          disabled={openingPane === "accessibility"}
+                          onClick={() =>
+                            void handleOpenSettings("accessibility")
+                          }
+                          aria-label="Open Accessibility Settings"
+                          title={`Open ${platform.systemSettingsName} → Accessibility`}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] disabled:opacity-50"
+                        >
+                          Settings
+                          <ExternalLink className="h-3 w-3" />
+                        </button>
+                      )}
                   </dd>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[var(--text-secondary)]">
-                    Screen Capture (Optional)
+                    {platform.isWindows
+                      ? "Screen Capture"
+                      : "Screen Capture (Optional)"}
                   </dt>
                   <dd className="flex items-center gap-2">
                     <Badge variant={screenGranted ? "success" : "neutral"}>
                       {screenGranted ? "Available" : "Optional"}
                     </Badge>
+                    {platform.isWindows &&
+                      tauriAvailable &&
+                      engineStatus?.permissions.screenRecordingSettingsUri && (
+                        <button
+                          type="button"
+                          disabled={openingPane === "screen_recording"}
+                          onClick={() =>
+                            void handleOpenSettings("screen_recording")
+                          }
+                          aria-label="Open Screen Capture Settings"
+                          title={`Open ${platform.systemSettingsName} → Graphics Capture`}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-[var(--accent-primary-hover)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] disabled:opacity-50"
+                        >
+                          Settings
+                          <ExternalLink className="h-3 w-3" />
+                        </button>
+                      )}
                   </dd>
                 </div>
               </>

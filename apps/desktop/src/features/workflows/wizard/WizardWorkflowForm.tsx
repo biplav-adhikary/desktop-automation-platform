@@ -98,6 +98,7 @@ export function WizardWorkflowForm({
 }: WizardWorkflowFormProps) {
   const tauriAvailable = isTauriRuntime();
   const platform = getPlatformInfo(platformHint);
+  const supportsLiveWindowObservation = platform.isMac || platform.isWindows;
   const pages = workflow.inputSchema.pages ?? [];
 
   const snapDelaySeconds = useAppStore((s) => s.snapDelaySeconds);
@@ -148,7 +149,7 @@ export function WizardWorkflowForm({
   const countdownTimerRef = useRef<number | null>(null);
 
   const windowsQuery = useObservableWindowsQuery(
-    tauriAvailable && platform.isMac && stepIndex === 1,
+    tauriAvailable && supportsLiveWindowObservation && stepIndex === 1,
   );
   const captureSnapshotMutation = useCaptureWindowSnapshotMutation();
   const deleteSnapshotMutation = useDeleteWindowSnapshotMutation();
@@ -495,17 +496,17 @@ export function WizardWorkflowForm({
             </div>
 
             {/* Platform Gracefulness & Accessibility Notice */}
-            {!platform.isMac && (
+            {!supportsLiveWindowObservation && (
               <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-info-border)] bg-[var(--status-info-soft)] p-3.5 text-xs">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-info)]" />
                 <div>
                   <div className="font-semibold text-[var(--status-info)]">
-                    Live window observation is macOS-only in v1
+                    Live window observation is available on macOS &amp; Windows
                   </div>
                   <p className="mt-0.5 text-[var(--text-secondary)]">
-                    Window &amp; tab Accessibility capture requires macOS. You
-                    can still compare 2–8 local PDFs, quotes, or text files
-                    below!
+                    Window &amp; tab Accessibility capture requires macOS or
+                    Windows. You can still compare 2–8 local PDFs, quotes, or
+                    text files below!
                   </p>
                 </div>
               </div>
@@ -538,7 +539,7 @@ export function WizardWorkflowForm({
             )}
 
             {/* Section A: Snap Active Tab Tray (for single-window multi-tab browsers) */}
-            {platform.isMac && (
+            {supportsLiveWindowObservation && (
               <section className="space-y-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
@@ -546,8 +547,11 @@ export function WizardWorkflowForm({
                       Snap Active Tab or Window
                     </h3>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Ideal for comparing multiple tabs in Safari, Chrome, or
-                      Arc: click Snap, switch to your tab during the{" "}
+                      Ideal for comparing multiple tabs in{" "}
+                      {platform.isWindows
+                        ? "Edge, Chrome, or Firefox"
+                        : "Safari, Chrome, or Arc"}
+                      : click Snap, switch to your tab during the{" "}
                       {snapDelaySeconds}s countdown, and repeat.
                     </p>
                   </div>
@@ -693,7 +697,7 @@ export function WizardWorkflowForm({
             )}
 
             {/* Section B: Live Open Desktop Windows */}
-            {platform.isMac && (
+            {supportsLiveWindowObservation && (
               <section className="space-y-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3.5">
                 <div className="flex items-center justify-between">
                   <div>
