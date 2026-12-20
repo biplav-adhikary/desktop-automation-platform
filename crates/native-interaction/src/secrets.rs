@@ -31,6 +31,7 @@ pub enum BiometryKind {
     TouchId,
     FaceId,
     OpticId,
+    WindowsHello,
     None,
 }
 
@@ -184,6 +185,21 @@ impl BiometricAuthenticator for MacOsBiometricAuthenticator {
     }
 }
 
+/// Windows Hello authenticator (fingerprint, face, or PIN) backed by `UserConsentVerifier`.
+#[cfg(target_os = "windows")]
+pub struct WindowsHelloBiometricAuthenticator;
+
+#[cfg(target_os = "windows")]
+impl BiometricAuthenticator for WindowsHelloBiometricAuthenticator {
+    fn probe(&self) -> BiometricStatus {
+        crate::platform::windows::biometrics::probe_biometrics()
+    }
+
+    fn authenticate(&self, reason: &str) -> BiometricAuthOutcome {
+        crate::platform::windows::biometrics::authenticate_device_owner(reason)
+    }
+}
+
 /// Pass-through authenticator used on platforms without an integrated biometric adapter yet,
 /// or in deterministic unit tests.
 pub struct PassThroughAuthenticator;
@@ -218,6 +234,7 @@ pub struct SessionCachedSecretStore {
     authenticator: Arc<dyn BiometricAuthenticator>,
     storage_mode: String,
     cache: Mutex<SessionCacheState>,
+    auth_gate: Mutex<()>,
 }
 
 impl SessionCachedSecretStore {
@@ -231,6 +248,7 @@ impl SessionCachedSecretStore {
             authenticator,
             storage_mode: storage_mode.into(),
             cache: Mutex::new(SessionCacheState::default()),
+            auth_gate: Mutex::new(()),
         }
     }
 
@@ -259,10 +277,13 @@ impl SessionCachedSecretStore {
             validate_secret_ref(secret_ref)?;
         }
 
-        let already_unlocked = self.cache.lock().unwrap().unlocked;
-        if !already_unlocked {
-            self.run_biometric_gate(reason)?;
-            self.cache.lock().unwrap().unlocked = true;
+        {
+            let _auth_guard = self.auth_gate.lock().unwrap();
+            let already_unlocked = self.cache.lock().unwrap().unlocked;
+            if !already_unlocked {
+                self.run_biometric_gate(reason)?;
+                self.cache.lock().unwrap().unlocked = true;
+            }
         }
 
         // Preload any requested refs while unlocked so subsequent LLM turns hit memory directly.
@@ -297,16 +318,16 @@ impl SessionCachedSecretStore {
             BiometricAuthOutcome::Authenticated => Ok(()),
             BiometricAuthOutcome::Cancelled(detail) => Err(CapabilityError {
                 code: CapabilityErrorCode::PermissionDenied,
-                message: format!("Touch ID / password authorization was canceled: {detail}"),
+                message: format!("Biometric / device password authorization was canceled: {detail}"),
                 retryable: true,
                 recovery_hint: Some(
-                    "Authenticate with Touch ID or your macOS password when launching an AI workflow."
+                    "Authenticate with Touch ID, Windows Hello, or your device password when launching an AI workflow."
                         .to_string(),
                 ),
             }),
             BiometricAuthOutcome::Unavailable(_detail) => {
-                // On headless Macs / environments where LocalAuthentication cannot present a sheet,
-                // allow fallback to OS Keychain access control rather than bricking workflows.
+                // On headless machines or PCs without biometrics configured, allow fallback to OS
+                // credential vault access control rather than bricking workflows.
                 Ok(())
             }
             BiometricAuthOutcome::Failed(detail) => Err(CapabilityError {
@@ -314,7 +335,7 @@ impl SessionCachedSecretStore {
                 message: format!("Device owner authorization failed: {detail}"),
                 retryable: true,
                 recovery_hint: Some(
-                    "Retry Touch ID or enter your macOS login password to unlock your API keys."
+                    "Retry Touch ID, Windows Hello, or enter your device password to unlock your API keys."
                         .to_string(),
                 ),
             }),
@@ -349,13 +370,19 @@ impl SecretStore for SessionCachedSecretStore {
         }
 
         // Defense-in-depth: if a client calls the orchestrator without calling unlock_session
-        // first, lazily gate access with Touch ID before reading the OS Keychain.
-        let unlocked = self.cache.lock().unwrap().unlocked;
-        if !unlocked {
-            self.run_biometric_gate(
-                "Unlock your saved AI API key for Desktop Automation Platform",
-            )?;
-            self.cache.lock().unwrap().unlocked = true;
+        // first, lazily gate access with biometrics (serialized so concurrent calls never show
+        // duplicate OS dialogs).
+        {
+            let _auth_guard = self.auth_gate.lock().unwrap();
+            let unlocked = self.cache.lock().unwrap().unlocked;
+            if !unlocked {
+                self.run_biometric_gate(
+                    "Unlock your saved AI API key for Desktop Automation Platform",
+                )?;
+                self.cache.lock().unwrap().unlocked = true;
+            } else if let Some(cached) = self.cache.lock().unwrap().entries.get(secret_ref) {
+                return Ok(Some((**cached).clone()));
+            }
         }
 
         let resolved = self.backing.get_secret(secret_ref)?;
@@ -540,7 +567,16 @@ pub fn default_credential_vault() -> Arc<SessionCachedSecretStore> {
         ))
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        Arc::new(SessionCachedSecretStore::new(
+            Arc::new(OsKeyringSecretStore::new()),
+            Arc::new(WindowsHelloBiometricAuthenticator),
+            "windows_credential_manager",
+        ))
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Arc::new(SessionCachedSecretStore::new(
             Arc::new(OsKeyringSecretStore::new()),

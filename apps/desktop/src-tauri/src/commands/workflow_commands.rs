@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "windows"))]
 use std::process::Command;
 use std::sync::Arc;
 
@@ -262,10 +263,25 @@ pub async fn get_execution_journal(
         .await
 }
 
-/// Returns read-only suggested user folders (`~/Downloads`, `~/Desktop`, `~/Documents`) so users
+/// Returns read-only suggested user folders (`Downloads`, `Desktop`, `Documents`) so users
 /// can select common directories cleanly without hardcoding OS paths inside React.
 #[tauri::command]
 pub async fn get_suggested_folders() -> Result<Vec<SuggestedFolder>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let known = native_interaction::platform::windows_known_user_folders();
+        if !known.is_empty() {
+            return Ok(known
+                .into_iter()
+                .filter(|(_, dir)| dir.is_dir())
+                .map(|(label, dir)| SuggestedFolder {
+                    label,
+                    path: dir.to_string_lossy().to_string(),
+                })
+                .collect());
+        }
+    }
+
     let Some(home) = resolve_home_dir() else {
         return Ok(Vec::new());
     };
@@ -315,7 +331,8 @@ pub async fn pick_file(initial_path: Option<String>) -> Result<Option<String>, S
 
 const BLOCKED_OPEN_EXTENSIONS: &[&str] = &[
     "app", "sh", "bash", "zsh", "command", "dmg", "pkg", "mpkg", "exe", "msi", "bat", "cmd", "ps1",
-    "vbs", "jar", "scpt", "workflow", "action", "tool", "bin",
+    "psm1", "psd1", "vbs", "jar", "scpt", "workflow", "action", "tool", "bin", "lnk", "hta", "jse",
+    "wsf", "wsh", "scr", "pif", "com", "reg", "msc", "cpl", "msix", "appx", "inf",
 ];
 
 /// Reveals a verified file inside the OS file manager (Finder / Explorer / Files).
@@ -403,15 +420,7 @@ fn reveal_path_os(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let arg = format!("/select,{}", path.display());
-        let status = Command::new("explorer")
-            .arg(arg)
-            .status()
-            .map_err(|err| format!("Failed to launch Explorer: {err}"))?;
-        if !status.success() {
-            return Err("Explorer failed to reveal the requested file.".to_string());
-        }
-        Ok(())
+        native_interaction::platform::reveal_path_in_file_manager(path)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -441,15 +450,7 @@ fn open_path_os(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let status = Command::new("cmd")
-            .args(["/C", "start", ""])
-            .arg(path)
-            .status()
-            .map_err(|err| format!("Failed to open file: {err}"))?;
-        if !status.success() {
-            return Err("Windows failed to open the requested file.".to_string());
-        }
-        Ok(())
+        native_interaction::platform::open_path_in_default_app(path)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -500,8 +501,10 @@ fn resolve_initial_directory(initial_path: Option<&str>) -> Option<PathBuf> {
 }
 
 fn canonicalize_selected_path(path: &Path) -> Result<String, String> {
-    let canonical = std::fs::canonicalize(path)
-        .map_err(|err| format!("Selected path could not be resolved: {err}"))?;
+    let canonical = native_interaction::scope::normalize_canonical_path(
+        std::fs::canonicalize(path)
+            .map_err(|err| format!("Selected path could not be resolved: {err}"))?,
+    );
     canonical
         .to_str()
         .map(str::to_owned)
@@ -574,13 +577,25 @@ mod tests {
         let pdf = temp_dir.join("policy.pdf");
         let sh = temp_dir.join("install.sh");
         let dmg = temp_dir.join("setup.dmg");
+        let lnk = temp_dir.join("shortcut.lnk");
+        let hta = temp_dir.join("payload.hta");
+        let ps1 = temp_dir.join("script.ps1");
+        let exe = temp_dir.join("setup.exe");
         std::fs::write(&pdf, b"pdf").unwrap();
         std::fs::write(&sh, b"#!/bin/sh").unwrap();
         std::fs::write(&dmg, b"dmg").unwrap();
+        std::fs::write(&lnk, b"lnk").unwrap();
+        std::fs::write(&hta, b"<script/>").unwrap();
+        std::fs::write(&ps1, b"Write-Host hi").unwrap();
+        std::fs::write(&exe, b"MZ").unwrap();
 
         assert!(validate_safe_open_target(&pdf).is_ok());
         assert!(validate_safe_open_target(&sh).is_err());
         assert!(validate_safe_open_target(&dmg).is_err());
+        assert!(validate_safe_open_target(&lnk).is_err());
+        assert!(validate_safe_open_target(&hta).is_err());
+        assert!(validate_safe_open_target(&ps1).is_err());
+        assert!(validate_safe_open_target(&exe).is_err());
         assert!(validate_safe_open_target(&temp_dir).is_err());
 
         let _ = std::fs::remove_dir_all(&temp_dir);

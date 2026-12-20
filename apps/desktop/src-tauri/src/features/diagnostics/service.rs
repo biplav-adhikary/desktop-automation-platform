@@ -1,6 +1,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "windows"))]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -151,33 +152,39 @@ impl DiagnosticsService {
         }
     }
 
-    /// Opens the platform-standard logs folder in the OS file manager (Finder on macOS).
+    /// Opens the platform-standard logs folder in the OS file manager (Finder / Explorer / Files).
     pub fn open_logs_folder(&self) -> Result<(), String> {
         fs::create_dir_all(&self.logs_dir)
             .map_err(|err| format!("Failed to prepare logs directory: {err}"))?;
 
         #[cfg(target_os = "macos")]
-        let status = Command::new("/usr/bin/open")
-            .arg(&self.logs_dir)
-            .status()
-            .map_err(|err| format!("Failed to open logs folder in Finder: {err}"))?;
+        {
+            let status = Command::new("/usr/bin/open")
+                .arg(&self.logs_dir)
+                .status()
+                .map_err(|err| format!("Failed to open logs folder in Finder: {err}"))?;
+            if !status.success() {
+                return Err(format!("File manager exited with status {status}"));
+            }
+            Ok(())
+        }
 
         #[cfg(target_os = "windows")]
-        let status = Command::new("explorer")
-            .arg(&self.logs_dir)
-            .status()
-            .map_err(|err| format!("Failed to open logs folder in Explorer: {err}"))?;
+        {
+            native_interaction::platform::open_path_in_default_app(&self.logs_dir)
+        }
 
         #[cfg(all(unix, not(target_os = "macos")))]
-        let status = Command::new("xdg-open")
-            .arg(&self.logs_dir)
-            .status()
-            .map_err(|err| format!("Failed to open logs folder: {err}"))?;
-
-        if !status.success() {
-            return Err(format!("File manager exited with status {status}"));
+        {
+            let status = Command::new("xdg-open")
+                .arg(&self.logs_dir)
+                .status()
+                .map_err(|err| format!("Failed to open logs folder: {err}"))?;
+            if !status.success() {
+                return Err(format!("File manager exited with status {status}"));
+            }
+            Ok(())
         }
-        Ok(())
     }
 
     fn write_entry(&self, level: &str, target: &str, message: &str) {
@@ -215,6 +222,9 @@ fn rotate_if_needed(path: &Path) {
         return;
     }
     let backup = path.with_extension("log.1");
+    if backup.exists() {
+        let _ = fs::remove_file(&backup);
+    }
     let _ = fs::rename(path, backup);
 }
 
@@ -240,6 +250,9 @@ fn home_dir() -> PathBuf {
     {
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
             return PathBuf::from(local_app_data);
+        }
+        if let Ok(user_profile) = std::env::var("USERPROFILE") {
+            return PathBuf::from(user_profile).join("AppData").join("Local");
         }
     }
     std::env::var("HOME")

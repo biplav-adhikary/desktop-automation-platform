@@ -4,6 +4,9 @@ pub mod mock;
 #[cfg(target_os = "macos")]
 pub mod macos;
 
+#[cfg(target_os = "windows")]
+pub mod windows;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -154,7 +157,11 @@ pub fn default_platform_adapter() -> Arc<dyn PlatformAdapter> {
     {
         Arc::new(macos::MacOsPlatformAdapter::new())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        Arc::new(windows::WindowsPlatformAdapter::new())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Arc::new(mock::MockPlatformAdapter::new())
     }
@@ -166,7 +173,11 @@ pub fn open_permission_settings(kind: PermissionSettingsKind) -> Result<(), Capa
     {
         macos::permissions::open_permission_settings(kind)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::permissions::open_permission_settings(kind)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = kind;
         Err(CapabilityError {
@@ -179,11 +190,33 @@ pub fn open_permission_settings(kind: PermissionSettingsKind) -> Result<(), Capa
     }
 }
 
+/// Reveals and selects a verified file in the OS file manager when supported natively.
+#[cfg(target_os = "windows")]
+pub fn reveal_path_in_file_manager(path: &Path) -> Result<(), String> {
+    windows::shell::reveal_in_explorer(path)
+}
+
+/// Opens a verified non-executable file or folder in the OS default handler when supported natively.
+#[cfg(target_os = "windows")]
+pub fn open_path_in_default_app(path: &Path) -> Result<(), String> {
+    windows::shell::open_path_in_default_app(path)
+}
+
+/// Resolves Windows Known Folders (`Downloads`, `Desktop`, `Documents`) including OneDrive redirection.
+#[cfg(target_os = "windows")]
+pub fn windows_known_user_folders() -> Vec<(String, PathBuf)> {
+    windows::shell::known_user_folders()
+}
+
 /// Plays a short platform capture shutter sound in the background when supported.
 pub fn play_capture_sound() {
     #[cfg(target_os = "macos")]
     {
         macos::feedback::play_capture_sound();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::feedback::play_capture_sound();
     }
 }
 
@@ -193,7 +226,11 @@ pub fn show_screen_edge_flash_on_main_thread(generation: u64) {
     {
         macos::feedback::show_screen_edge_flash_on_main_thread(generation);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::feedback::show_screen_edge_flash_on_main_thread(generation);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = generation;
     }
@@ -205,7 +242,11 @@ pub fn update_screen_edge_flash_alpha_on_main_thread(generation: u64, alpha: f64
     {
         macos::feedback::update_screen_edge_flash_alpha_on_main_thread(generation, alpha);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::feedback::update_screen_edge_flash_alpha_on_main_thread(generation, alpha);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (generation, alpha);
     }
@@ -217,7 +258,11 @@ pub fn clear_screen_edge_flash_on_main_thread(generation: u64) {
     {
         macos::feedback::clear_screen_edge_flash_on_main_thread(generation);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::feedback::clear_screen_edge_flash_on_main_thread(generation);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = generation;
     }
