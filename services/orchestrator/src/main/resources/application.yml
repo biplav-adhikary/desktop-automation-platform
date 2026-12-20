@@ -27,7 +27,7 @@ server:
   shutdown: graceful
 
 orchestrator:
-  version: 0.1.0
+  version: 1.0.0
   persistence:
     db-path: ${ORCHESTRATOR_DB_PATH:}
   workflows:

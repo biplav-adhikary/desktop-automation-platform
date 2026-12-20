@@ -39,6 +39,19 @@ const manifests = [
     file: path.join(ROOT_DIR, "services", "orchestrator", "pom.xml"),
     type: "pom",
   },
+  {
+    label: "services/orchestrator/src/main/resources/application.yml",
+    file: path.join(
+      ROOT_DIR,
+      "services",
+      "orchestrator",
+      "src",
+      "main",
+      "resources",
+      "application.yml"
+    ),
+    type: "yaml",
+  },
 ];
 
 function readVersion(entry) {
@@ -59,6 +72,15 @@ function readVersion(entry) {
     );
     if (!match) {
       throw new Error(`Could not locate orchestrator <version> in ${entry.label}`);
+    }
+    return match[2];
+  }
+  if (entry.type === "yaml") {
+    const match = content.match(/(^orchestrator:\s*\r?\n\s*version:\s*)([^\s#]+)/m);
+    if (!match) {
+      throw new Error(
+        `Could not locate orchestrator.version in ${entry.label}`
+      );
     }
     return match[2];
   }
@@ -93,6 +115,17 @@ function writeVersion(entry, nextVersion) {
     const updated = content.replace(
       /(<artifactId>orchestrator<\/artifactId>\s*\r?\n\s*<version>)([^<]+)(<\/version>)/,
       `$1${nextVersion}$3`
+    );
+    if (updated === content && readVersion(entry) !== nextVersion) {
+      throw new Error(`Failed to update version in ${entry.label}`);
+    }
+    fs.writeFileSync(entry.file, updated, "utf8");
+    return;
+  }
+  if (entry.type === "yaml") {
+    const updated = content.replace(
+      /(^orchestrator:\s*\r?\n\s*version:\s*)([^\s#]+)/m,
+      `$1${nextVersion}`
     );
     if (updated === content && readVersion(entry) !== nextVersion) {
       throw new Error(`Failed to update version in ${entry.label}`);

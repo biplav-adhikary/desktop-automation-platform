@@ -17,7 +17,7 @@ public class HealthStatusService {
     @Autowired
     public HealthStatusService(
             @Value("${spring.application.name:desktop-automation-orchestrator}") String serviceName,
-            @Value("${orchestrator.version:0.1.0}") String version) {
+            @Value("${orchestrator.version:1.0.0}") String version) {
         this(serviceName, version, Clock.systemUTC());
     }
 
