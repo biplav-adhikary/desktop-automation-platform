@@ -50,7 +50,7 @@ PROPOSAL: Start as a single local product with three cooperating processes/modul
 | Product model | Confirmed | Open-source, local-first desktop automation platform with reusable workflows. |
 | MVP coverage | Confirmed | Ship one deterministic, one AI-powered, and one hybrid workflow. |
 | Desktop shell | Confirmed ([ADR-0004](./decisions/0004-desktop-ui-design-system.md)) | Tauri 2 + React/TypeScript with Tailwind CSS v4, shadcn/ui (Radix UI), Lucide React, Motion, selective React Bits accents, `@tanstack/react-query` (server/IPC state), and `zustand` (UI/chrome state). |
-| Native layer | Confirmed | Rust, initially focused on macOS native and accessibility integration. |
+| Native layer | Confirmed | Rust (`crates/native-interaction`), with isolated native adapters for **macOS** (`AXUIElement`, CoreGraphics, Vision OCR, Touch ID, Keychain) and **Windows** (`IUIAutomation` mapped to canonical `AX*` roles, Win32 GDI/`SendInput`, `Windows.Media.Ocr`, NTFS Mark-of-the-Web, Windows Hello, Credential Manager). |
 | Orchestration | Confirmed | Local Java Spring Boot backend. |
 | Agent framework | Confirmed ([ADR-0005](./decisions/0005-llm-abstraction-and-os-credential-storage.md)) | LangChain4j `1.24.1` raw provider modules isolated behind a framework-independent `ModelGateway` domain contract. |
 | Data store | Confirmed ([ADR-0003](./decisions/0003-workflow-package-format-and-sqlite-persistence.md)) | SQLite (`WAL` mode) accessed via Spring JDBC (`JdbcClient`) + `sqlite-jdbc` + Flyway migrations, with local `profile_id` tenancy and composite/partial indexes. |

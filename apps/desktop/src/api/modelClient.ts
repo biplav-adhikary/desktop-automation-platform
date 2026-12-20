@@ -5,7 +5,8 @@ export type ModelTier = "RECOMMENDED" | "SUPPORTED" | "EXPERIMENTAL";
 export type ModelCapability =
   "TEXT" | "STRUCTURED_OUTPUT" | "VISION" | "TOOL_CALLING" | "LONG_CONTEXT";
 
-export type BiometryKind = "touch_id" | "face_id" | "optic_id" | "none";
+export type BiometryKind =
+  "touch_id" | "face_id" | "optic_id" | "windows_hello" | "none";
 
 export interface CredentialSessionStatus {
   unlocked: boolean;

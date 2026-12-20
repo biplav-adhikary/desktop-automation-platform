@@ -350,4 +350,27 @@ describe("ModelProviderSection", () => {
       expect.any(Function),
     );
   });
+
+  it("displays Windows Hello badge when host reports windows_hello biometry", () => {
+    render(
+      <ModelConfigContext.Provider
+        value={createMockContext({
+          sessionStatus: {
+            unlocked: false,
+            biometryType: "windows_hello",
+            biometryAvailable: true,
+            deviceAuthAvailable: true,
+            cachedKeyCount: 0,
+            storageMode: "windows_credential_manager",
+          },
+        })}
+      >
+        <ModelProviderSection platformHint="windows" />
+      </ModelConfigContext.Provider>,
+    );
+
+    expect(
+      screen.getByText(/Windows Hello Ready · Locked/i),
+    ).toBeInTheDocument();
+  });
 });

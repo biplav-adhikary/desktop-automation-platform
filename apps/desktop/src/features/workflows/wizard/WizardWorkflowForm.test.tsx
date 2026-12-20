@@ -193,12 +193,13 @@ describe("WizardWorkflowForm", () => {
     );
   });
 
-  it("shows macOS-only live window notice gracefully on Windows", async () => {
+  it("enables live windows and Snap Active Tab with Windows browser hints on Windows", async () => {
     renderWithQuery(
       <WizardWorkflowForm
         workflow={COMPARE_WORKFLOW}
         submitting={false}
         platformHint="windows"
+        accessibilityGranted={true}
         resolvedTheme="dark"
         onCancel={vi.fn()}
         onSubmit={vi.fn()}
@@ -207,7 +208,31 @@ describe("WizardWorkflowForm", () => {
 
     fireEvent.click(screen.getByText("Shopping & Purchases"));
     expect(
-      await screen.findByText(/Live window observation is macOS-only in v1/i),
+      await screen.findByText(/Edge, Chrome, or Firefox/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Snap Active Tab/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Open Desktop Windows")).toBeInTheDocument();
+  });
+
+  it("shows macOS & Windows live window notice gracefully on Linux", async () => {
+    renderWithQuery(
+      <WizardWorkflowForm
+        workflow={COMPARE_WORKFLOW}
+        submitting={false}
+        platformHint="linux"
+        resolvedTheme="dark"
+        onCancel={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Shopping & Purchases"));
+    expect(
+      await screen.findByText(
+        /Live window observation is available on macOS & Windows/i,
+      ),
     ).toBeInTheDocument();
   });
 

@@ -46,7 +46,7 @@
         "type": "WINDOW_SOURCES",
         "required": false,
         "defaultValue": [],
-        "description": "Live open desktop windows observed read-only via macOS Accessibility."
+        "description": "Live open desktop windows observed read-only via OS Accessibility / UI Automation."
       },
       {
         "name": "snappedSnapshotIds",

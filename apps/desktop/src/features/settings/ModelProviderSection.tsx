@@ -275,7 +275,9 @@ export function ModelProviderSection({
         ? "Face ID"
         : sessionStatus?.biometryType === "optic_id"
           ? "Optic ID"
-          : "Device Auth";
+          : sessionStatus?.biometryType === "windows_hello"
+            ? "Windows Hello"
+            : "Device Auth";
 
   const handleAddKey = () => {
     if (!activeProviderDescriptor) return;
