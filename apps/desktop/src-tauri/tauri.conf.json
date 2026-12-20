@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Desktop Automation Platform",
+  "productName": "Deskflow",
   "version": "0.1.0",
   "identifier": "com.desktopautomation.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Desktop Automation Platform",
+        "title": "Deskflow",
         "width": 980,
         "height": 700,
         "minWidth": 720,

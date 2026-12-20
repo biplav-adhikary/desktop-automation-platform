@@ -1,8 +1,8 @@
 <div align="center">
 
-# Desktop Automation Platform
+# Deskflow
 
-**Workflow-first, local-first desktop automation for macOS.**  
+**Workflow-first, local-first desktop automation for macOS & Windows.**  
 *Pick a reusable workflow, describe the outcome you want, preview every change safely, and undo in one click.*
 
 [![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8D8?logo=tauri&logoColor=white)](https://tauri.app/)
@@ -20,7 +20,7 @@
 
 ## Why This Exists
 
-Most AI desktop tools drop you into a blank chatbot or ask for blanket shell access. **Desktop Automation Platform** takes a different approach:
+Most AI desktop tools drop you into a blank chatbot or ask for blanket shell access. **Deskflow** takes a different approach:
 
 - **Workflow-first, not chatbot-first** — Choose focused, reusable workflows (`Rule-Based` or `AI-Powered`), configure simple inputs, and review a clear execution plan before anything changes on disk.
 - **Local-first & privacy-hardened** — Run 100% offline with Rule-Based workflows or local **Ollama**, or use cloud models (**Google Gemini**, **OpenAI**) protected by an automatic **Local Privacy Shield** that anonymizes source code and sensitive keys/IDs before anything leaves your machine.

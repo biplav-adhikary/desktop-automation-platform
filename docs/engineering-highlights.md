@@ -1,6 +1,6 @@
 # Engineering Highlights & Optimization Outcomes
 
-This document records the core technology choices, architectural optimizations, and verified performance/security outcomes behind the **Desktop Automation Platform**. It is maintained continuously as milestones ship so contributors, evaluators, and users can see *why* each layer is built the way it is and *what measurable value* it delivers.
+This document records the core technology choices, architectural optimizations, and verified performance/security outcomes behind **Deskflow**. It is maintained continuously as milestones ship so contributors, evaluators, and users can see *why* each layer is built the way it is and *what measurable value* it delivers.
 
 ---
 

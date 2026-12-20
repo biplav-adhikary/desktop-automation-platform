@@ -95,7 +95,7 @@ export function Sidebar({
                 <Zap className="h-3.5 w-3.5" />
               </div>
               <span className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                Automate
+                Deskflow
               </span>
             </div>
           )}

@@ -54,7 +54,7 @@ pub fn build_app_menu(
 
     #[cfg(target_os = "macos")]
     let builder = {
-        let app_menu = SubmenuBuilder::new(app, "Desktop Automation Platform")
+        let app_menu = SubmenuBuilder::new(app, "Deskflow")
             .about(None)
             .separator()
             .services()

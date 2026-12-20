@@ -72,8 +72,8 @@ When packaged via `pnpm package:native` or `pnpm package:app`:
    pnpm package:native
    ```
 4. Artifacts are written to:
-   - `target/release/bundle/macos/Desktop Automation Platform.app`
-   - `target/release/bundle/dmg/Desktop Automation Platform_0.1.0_aarch64.dmg`
+   - `target/release/bundle/macos/Deskflow.app`
+   - `target/release/bundle/dmg/Deskflow_0.1.0_aarch64.dmg`
 
 ### GraalVM AOT Maintenance Rule
 Every new Jackson-serialized DTO/record (including nested or private JSON envelopes) in `services/orchestrator` **must** be registered in:
@@ -82,7 +82,7 @@ Every new Jackson-serialized DTO/record (including nested or private JSON envelo
 Always validate with `./services/orchestrator/mvnw -f services/orchestrator/pom.xml spring-boot:process-aot` before cutting a native bundle.
 
 ### macOS Signing & Data Protection Keychain Notes
-- **Unsigned local builds (`pnpm dev` / unsigned `pnpm package:app`):** `MacOsModernKeychainStore` attempts `kSecUseDataProtectionKeychain = true`, catches `errSecMissingEntitlement (-34018)`, and transparently falls back to the modern `SecItem*` login keychain while preserving Touch ID (`LAContext`) gating.
+- **Unsigned local builds (`pnpm dev` / unsigned `pnpm package:app`):** `MacOsModernKeychainStore` attempts `kSecUseDataProtectionKeychain = true`, catches `errSecMissingEntitlement (-34018)`, and routes credentials to an owner-only (`0600`) Encrypt-then-MAC encrypted local vault (`credentials.vault`, implemented in `crates/native-interaction/src/platform/macos/vault.rs`) gated by Touch ID (`LAContext`), eliminating repeated Login Keychain password dialogs across rebuilds.
 - **Signed release builds:** Configure `APPLE_SIGNING_IDENTITY`, `APPLE_ID` / notary credentials, and an entitlements plist containing `keychain-access-groups` in Tauri's `bundle.macOS` config so macOS activates full Data Protection Keychain without fallback and skips Gatekeeper warnings.
 
 ---

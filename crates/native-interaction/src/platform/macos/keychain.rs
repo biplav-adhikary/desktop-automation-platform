@@ -129,7 +129,7 @@ impl MacOsModernKeychainStore {
     ) -> Result<(), OSStatus> {
         let mut add_attrs = Self::base_query(service, account, use_data_protection);
         let value_data = CFData::from_buffer(value.as_bytes());
-        let item_label = format!("Desktop Automation Platform ({account})");
+        let item_label = format!("Deskflow ({account})");
 
         unsafe {
             add_attrs.set(
@@ -456,7 +456,7 @@ fn os_status_error(action: &str, status: OSStatus) -> CapabilityError {
         message: format!("Failed to {action} (macOS Security OSStatus {status})."),
         retryable: false,
         recovery_hint: Some(
-            "Verify your macOS login keychain is unlocked and allows Desktop Automation Platform \
+            "Verify your macOS login keychain is unlocked and allows Deskflow \
              to store credentials."
                 .to_string(),
         ),

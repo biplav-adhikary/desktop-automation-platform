@@ -106,9 +106,7 @@ pub async fn unlock_credential_session(
         .as_ref()
         .and_then(|p| p.reason.clone())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| {
-            "Unlock your saved AI API keys for Desktop Automation Platform".to_string()
-        });
+        .unwrap_or_else(|| "Unlock your saved AI API keys for Deskflow".to_string());
     let preload_refs: Vec<String> = payload
         .and_then(|p| p.secret_ref)
         .filter(|s| !s.trim().is_empty())

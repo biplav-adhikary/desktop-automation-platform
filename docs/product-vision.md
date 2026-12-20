@@ -1,7 +1,7 @@
 # Product Vision and Requirements
 **Version:** 1.0  
 **Status:** Initial Product Definition  
-**Product:** Open-Source, Local-First Desktop Automation Platform
+**Product:** Deskflow — Open-Source, Local-First Desktop Automation Platform
 
 ---
 

@@ -68,7 +68,7 @@ export function OnboardingFlow({
               <Zap className="h-4 w-4" />
             </div>
             <span className="text-sm font-semibold tracking-tight">
-              Automate
+              Deskflow
             </span>
             <Badge variant="neutral">Local-First</Badge>
           </div>
