@@ -20,7 +20,6 @@ import type {
   AiAuditBrief,
   ApprovalDecisionPayload,
   ComparisonReport,
-  DocumentSearchResult,
   ExecutionEventRecord,
   ExecutionResponse,
   ExecutionState,
@@ -40,7 +39,6 @@ import {
 import { AiErrorFallbackCard, isAiModelError } from "./AiErrorFallbackCard";
 import { ApprovalCard } from "./ApprovalCard";
 import { ComparisonReportView } from "./ComparisonReportView";
-import { DocumentResultsView } from "./DocumentResultsView";
 import { ExecutionTimeline } from "./ExecutionTimeline";
 import {
   type FolderAuditEntry,
@@ -148,22 +146,6 @@ function extractCheckpointPlan(
     }
   }
   return null;
-}
-
-function extractDocumentSearchResult(
-  summary?: Record<string, unknown> | null,
-): DocumentSearchResult | null {
-  if (!summary) return null;
-  const raw = summary.documentSearchResult;
-  if (!raw || typeof raw !== "object") return null;
-  const candidate = raw as Partial<DocumentSearchResult>;
-  if (
-    !Array.isArray(candidate.matches) ||
-    typeof candidate.query !== "string"
-  ) {
-    return null;
-  }
-  return candidate as DocumentSearchResult;
 }
 
 function extractComparisonReport(
@@ -425,9 +407,6 @@ export function ActivityView({
     !canUndo &&
     !alreadyUndone;
 
-  const documentSearchResult = extractDocumentSearchResult(
-    activeExecution?.summary,
-  );
   const comparisonReport = extractComparisonReport(activeExecution);
   const dryRunPlan = extractCheckpointPlan(activeExecution);
   const folderAuditReport = extractFolderAuditReport(activeExecution);
@@ -959,7 +938,6 @@ export function ActivityView({
 
                   {isReadOnlyCompleted &&
                     !dryRunPlan &&
-                    !documentSearchResult &&
                     !comparisonReport &&
                     !folderAuditReport &&
                     !folderAuditEntries && (
@@ -996,15 +974,6 @@ export function ActivityView({
                   {/* Read-Only Dry-Run Organization Plan Preview */}
                   {dryRunPlan && (
                     <OrganizationPlanPreview plan={dryRunPlan} readOnly />
-                  )}
-
-                  {/* Verified Document Finder Results */}
-                  {documentSearchResult && (
-                    <DocumentResultsView
-                      executionId={activeExecution.id}
-                      result={documentSearchResult}
-                      platformHint={platformHint}
-                    />
                   )}
 
                   {/* Verified Cross-Window Comparison Report */}

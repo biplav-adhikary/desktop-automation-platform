@@ -133,8 +133,6 @@ function workflowButtonLabel(workflowId: string): string {
       return "Organize This Folder";
     case "ai-folder-organizer":
       return "AI Organize Folder";
-    case "document-finder":
-      return "Search Inside Folder";
     default:
       return "Open Workflow";
   }

@@ -1,7 +1,7 @@
 # Feature Specification: 0005 — AI-Powered Workflow (Document Finder) & LLM Foundation
 
-**Status:** Implemented
-**Milestone:** Milestone 5
+**Status:** Foundation Implemented · Workflow Parked (Deferred)
+**Milestone:** Milestone 5 (Shared LLM Gateway, OS Keychain Vault & `native.fs.extract_text@1` / OCR remain active; the `document-finder` workflow package itself is parked for a future expansion wave, with `InlineTextScrubber` Privacy Shield recommended upon revival)
 **Related ADRs:** [ADR-0001](../../docs/decisions/0001-local-backend-lifecycle-and-ipc.md), [ADR-0002](../../docs/decisions/0002-desktop-execution-engine-and-native-ipc.md), [ADR-0003](../../docs/decisions/0003-workflow-package-format-and-sqlite-persistence.md), [ADR-0004](../../docs/decisions/0004-desktop-ui-design-system.md), [ADR-0005](../../docs/decisions/0005-llm-abstraction-and-os-credential-storage.md)
 
 ## 1. Objective

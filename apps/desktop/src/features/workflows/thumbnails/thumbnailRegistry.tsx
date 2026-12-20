@@ -3,7 +3,6 @@ import type { WorkflowSummary } from "@/api/workflowClient";
 import { AiFolderOrganizerThumb } from "./AiFolderOrganizerThumb";
 import { CompareAndDecideThumb } from "./CompareAndDecideThumb";
 import { DefaultWorkflowThumb } from "./DefaultWorkflowThumb";
-import { DocumentFinderThumb } from "./DocumentFinderThumb";
 import { FolderAuditThumb } from "./FolderAuditThumb";
 import { WorkspaceOrganizerThumb } from "./WorkspaceOrganizerThumb";
 
@@ -19,7 +18,6 @@ const CUSTOM_THUMBNAILS: Record<
   "workspace-organizer": WorkspaceOrganizerThumb,
   "ai-folder-organizer": AiFolderOrganizerThumb,
   "folder-audit": FolderAuditThumb,
-  "document-finder": DocumentFinderThumb,
   "compare-and-decide": CompareAndDecideThumb,
 };
 

@@ -150,7 +150,6 @@ async function main() {
     const expected = [
       "folder-audit",
       "workspace-organizer",
-      "document-finder",
       "ai-folder-organizer",
       "compare-and-decide",
     ];
