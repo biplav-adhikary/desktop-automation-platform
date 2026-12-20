@@ -1,6 +1,6 @@
 # AGENTS.md
 
-# Project: Desktop Automation Platform
+# Project: Deskflow (Desktop Automation Platform)
 
 ## 1. Project Overview
 

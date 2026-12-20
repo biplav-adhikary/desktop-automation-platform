@@ -1,6 +1,6 @@
 # Feature Specifications
 
-This directory holds the formal feature specifications for the **Desktop Automation Platform**.
+This directory holds the formal feature specifications for **Deskflow**.
 
 Before implementing a feature, its specification should satisfy the **Definition of Ready** in [AGENTS.md](../AGENTS.md) (§8): clear objective, documented behavior, explicit scope and non-goals, testable acceptance criteria, identified dependencies, architecture boundaries, and resolved design decisions.
 

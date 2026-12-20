@@ -1,6 +1,6 @@
 # User Guide
 
-Welcome to **Desktop Automation Platform** — a local-first desktop app for running safe, reusable **Rule-Based** and **AI-Powered** workflows on your Mac.
+Welcome to **Deskflow** — a local-first desktop app for running safe, reusable **Rule-Based** and **AI-Powered** workflows on macOS and Windows.
 
 ---
 

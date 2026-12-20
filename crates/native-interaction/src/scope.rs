@@ -125,7 +125,7 @@ pub fn validate_target_app_allowed(
 ) -> Result<(), CapabilityError> {
     if target_pid == self_pid {
         return Err(unsafe_target_error(
-            "Self-targeting the Desktop Automation Platform host process is not permitted.",
+            "Self-targeting the Deskflow host process is not permitted.",
         ));
     }
 

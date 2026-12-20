@@ -19,7 +19,7 @@ export function WelcomeStep() {
 
       <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
         Pick a reusable workflow, describe the outcome you want, and let
-        Automate handle files, documents, research, and cross-app routines —
+        Deskflow handle files, documents, research, and cross-app routines —
         without writing scripts, rigid macros, or starting from a blank chatbot.
       </p>
 

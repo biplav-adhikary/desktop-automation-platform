@@ -66,7 +66,8 @@ public final class WindowObservationPolicy {
             return true;
         }
         String lowerName = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
-        if (lowerName.contains("desktop automation platform")
+        if (lowerName.equals("deskflow")
+                || lowerName.contains("desktop automation platform")
                 || lowerName.equals("1password")
                 || lowerName.equals("bitwarden")
                 || lowerName.equals("keepassxc")

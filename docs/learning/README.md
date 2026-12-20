@@ -1,6 +1,6 @@
 # Engineering Learning Notes (`docs/learning/`)
 
-This folder is a personal engineering journal for each milestone of the **Desktop Automation Platform**. Unlike formal ADRs (`docs/decisions/`) or specifications (`specs/features/`), these notes focus on **the real problems we ran into, why they happened, how we solved them, and what system-design principles they taught us** — written in plain, approachable language.
+This folder is a personal engineering journal for each milestone of **Deskflow**. Unlike formal ADRs (`docs/decisions/`) or specifications (`specs/features/`), these notes focus on **the real problems we ran into, why they happened, how we solved them, and what system-design principles they taught us** — written in plain, approachable language.
 
 ## Milestones
 

@@ -177,7 +177,7 @@ public class WindowObservationService {
         String title = stringVal(w.get("title"));
         if (WindowObservationPolicy.isSelfOrProtectedApp(bundleId, appName)) {
             throw new CapabilityPolicyValidator.PolicyViolationException(
-                    "Refused to capture Desktop Automation Platform or a protected password"
+                    "Refused to capture Deskflow or a protected password"
                             + " manager. Switch focus to the browser or document tab you want to"
                             + " compare.");
         }

@@ -266,8 +266,8 @@ jobs:
             exit 1
           fi
 
-          DMG_OUT="$OUT_DIR/Desktop-Automation-Platform_${VERSION}_macos_${ARCH}.dmg"
-          ZIP_OUT="$OUT_DIR/Desktop-Automation-Platform_${VERSION}_macos_${ARCH}.app.zip"
+          DMG_OUT="$OUT_DIR/Deskflow_${VERSION}_macos_${ARCH}.dmg"
+          ZIP_OUT="$OUT_DIR/Deskflow_${VERSION}_macos_${ARCH}.app.zip"
 
           cp "$DMG_SRC" "$DMG_OUT"
           ditto -c -k --sequesterRsrc --keepParent "$APP_SRC" "$ZIP_OUT"
@@ -398,14 +398,14 @@ jobs:
 
           $checksumLines = @()
           if ($nsis) {
-            $nsisName = "Desktop-Automation-Platform_${env:VERSION}_windows_x64-setup.exe"
+            $nsisName = "Deskflow_${env:VERSION}_windows_x64-setup.exe"
             $nsisDest = Join-Path $outDir $nsisName
             Copy-Item $nsis.FullName $nsisDest
             $hash = (Get-FileHash -Algorithm SHA256 $nsisDest).Hash.ToLowerInvariant()
             $checksumLines += "$hash  $nsisName"
           }
           if ($msi) {
-            $msiName = "Desktop-Automation-Platform_${env:VERSION}_windows_x64.msi"
+            $msiName = "Deskflow_${env:VERSION}_windows_x64.msi"
             $msiDest = Join-Path $outDir $msiName
             Copy-Item $msi.FullName $msiDest
             $hash = (Get-FileHash -Algorithm SHA256 $msiDest).Hash.ToLowerInvariant()
@@ -460,7 +460,7 @@ jobs:
       - name: Attest build provenance for release installers
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: "dist/Desktop-Automation-Platform_*"
+          subject-path: "dist/Deskflow_*"
 
       - name: Compose release notes
         shell: bash
@@ -472,7 +472,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "## Desktop Automation Platform ${TAG}"
+            echo "## Deskflow ${TAG}"
             echo ""
             echo "Standalone desktop bundles with the embedded GraalVM CE AOT native orchestrator — **no Java runtime required**."
             echo ""
@@ -487,15 +487,15 @@ jobs:
             echo ""
             if [[ "$HAS_MACOS" == "true" && "$HAS_APPLE_SIGNING" != "true" ]]; then
               echo "### macOS First-Launch Note (Unsigned Open-Source Build)"
-              echo "This release is currently unsigned. If macOS Gatekeeper warns that the app cannot be verified, drag **Desktop Automation Platform.app** to \`/Applications\` and run once in Terminal:"
+              echo "This release is currently unsigned. If macOS Gatekeeper warns that the app cannot be verified, drag **Deskflow.app** to \`/Applications\` and run once in Terminal:"
               echo '```bash'
-              echo 'xattr -cr "/Applications/Desktop Automation Platform.app"'
+              echo 'xattr -cr "/Applications/Deskflow.app"'
               echo '```'
               echo ""
             fi
             if [[ "$HAS_WINDOWS" == "true" ]]; then
               echo "### Windows Note (Preview)"
-              echo "Windows builds include filesystem & AI workflows (Folder Audit, Smart Workspace Organizer, AI Folder Organizer, AI Document Finder) with Windows Credential Manager storage. Native Windows UI Automation is planned for a future release. Unsigned installers may prompt Windows SmartScreen — choose **More info → Run anyway** after verifying \`SHA256SUMS.txt\`."
+              echo "Windows builds include Folder Audit, Smart Workspace Organizer, AI Folder Organizer, and Cross-Window Compare & Decide with Windows UI Automation, Windows Hello, and Windows Credential Manager storage. Unsigned installers may prompt Windows SmartScreen — choose **More info → Run anyway** after verifying \`SHA256SUMS.txt\`."
               echo ""
             fi
             echo "### Verify Checksums"
@@ -504,7 +504,7 @@ jobs:
             echo 'shasum -a 256 -c SHA256SUMS.txt --ignore-missing'
             echo ''
             echo '# Windows (PowerShell)'
-            echo 'Get-FileHash -Algorithm SHA256 .\Desktop-Automation-Platform_*.exe'
+            echo 'Get-FileHash -Algorithm SHA256 .\Deskflow_*.exe'
             echo '```'
           } > release-notes.md
           cat release-notes.md
@@ -514,7 +514,7 @@ jobs:
         with:
           tag_name: ${{ needs.preflight.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Desktop Automation Platform ${{ needs.preflight.outputs.tag }}
+          name: Deskflow ${{ needs.preflight.outputs.tag }}
           draft: ${{ needs.preflight.outputs.release_mode == 'draft' }}
           prerelease: ${{ needs.preflight.outputs.is_prerelease == 'true' }}
           generate_release_notes: true

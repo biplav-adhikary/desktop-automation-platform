@@ -1,6 +1,6 @@
 # Documentation (`docs/`)
 
-Architecture, product, developer workflow, and decision documentation for the Desktop Automation Platform.
+Architecture, product, developer workflow, and decision documentation for Deskflow.
 
 ## Contents
 

@@ -46,7 +46,7 @@ pub fn authenticate_device_owner(reason: &str) -> BiometricAuthOutcome {
 
     let trimmed = reason.trim();
     let effective_reason = if trimmed.is_empty() {
-        "Unlock your saved AI API keys for Desktop Automation Platform"
+        "Unlock your saved AI API keys for Deskflow"
     } else {
         trimmed
     };

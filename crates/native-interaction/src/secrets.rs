@@ -376,9 +376,7 @@ impl SecretStore for SessionCachedSecretStore {
             let _auth_guard = self.auth_gate.lock().unwrap();
             let unlocked = self.cache.lock().unwrap().unlocked;
             if !unlocked {
-                self.run_biometric_gate(
-                    "Unlock your saved AI API key for Desktop Automation Platform",
-                )?;
+                self.run_biometric_gate("Unlock your saved AI API key for Deskflow")?;
                 self.cache.lock().unwrap().unlocked = true;
             } else if let Some(cached) = self.cache.lock().unwrap().entries.get(secret_ref) {
                 return Ok(Some((**cached).clone()));

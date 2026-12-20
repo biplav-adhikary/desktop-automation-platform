@@ -1,6 +1,6 @@
 # High-Level Technical Architecture
 
-Open-Source, Local-First Desktop Automation Platform
+Deskflow — Open-Source, Local-First Desktop Automation Platform
 
 Version 1.0  |  Architecture baseline for MVP planning
 
