@@ -1,6 +1,6 @@
 [package]
 name = "desktop-automation-platform"
-version = "1.0.0"
+version = "1.0.1"
 description = "Deskflow Tauri desktop host"
 edition = "2021"
 

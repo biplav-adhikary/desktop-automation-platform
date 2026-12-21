@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-automation-platform"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "getrandom 0.3.4",
  "native-interaction",
@@ -2377,7 +2377,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "native-interaction"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "axum",
  "block2",
