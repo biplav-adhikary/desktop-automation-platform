@@ -79,6 +79,8 @@ export function OrganizationPlanPreview({
   const [showLowConfidenceReview, setShowLowConfidenceReview] =
     useState<boolean>(false);
   const [showIgnoredFiles, setShowIgnoredFiles] = useState<boolean>(true);
+  const [showOtherSkipped, setShowOtherSkipped] = useState<boolean>(false);
+  const [showAllWarnings, setShowAllWarnings] = useState<boolean>(false);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
 
   const changedSet = useMemo(() => new Set(changedOpIds), [changedOpIds]);
@@ -103,6 +105,23 @@ export function OrganizationPlanPreview({
     () =>
       plan.skipped.filter((item) => item.reasonCode !== "IGNORED_BY_PATTERN"),
     [plan.skipped],
+  );
+  const readErrorSkippedCount = useMemo(
+    () =>
+      otherSkippedItems.filter((item) => item.reasonCode === "FILE_READ_ERROR")
+        .length,
+    [otherSkippedItems],
+  );
+  const activeDownloadSkippedCount = useMemo(
+    () =>
+      otherSkippedItems.filter((item) => item.reasonCode === "ACTIVE_DOWNLOAD")
+        .length,
+    [otherSkippedItems],
+  );
+  const extractionWarningCount = useMemo(
+    () =>
+      plan.warnings.filter((w) => w.code === "TEXT_EXTRACTION_SKIPPED").length,
+    [plan.warnings],
   );
   const redactedForAiCount = plan.summary.redactedForAiCount ?? 0;
 
@@ -632,29 +651,81 @@ export function OrganizationPlanPreview({
         )}
       </div>
 
-      {/* Skipped Items (e.g. active downloads) & Content Warnings */}
+      {/* Skipped Items (unreadable files, active downloads) & Content Warnings */}
       {otherSkippedItems.length > 0 && (
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-          <Info className="h-4 w-4 shrink-0 text-[var(--status-info)]" />
-          <span>
-            Skipped {otherSkippedItems.length} item(s) safely (such as active
-            browser downloads or hidden files).
-          </span>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)]">
+          <button
+            type="button"
+            onClick={() => setShowOtherSkipped((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Info className="h-4 w-4 shrink-0 text-[var(--status-info)]" />
+              <span>
+                {readErrorSkippedCount > 0 && activeDownloadSkippedCount > 0
+                  ? `${readErrorSkippedCount} file(s) skipped due to read/access errors · ${activeDownloadSkippedCount} active download(s) skipped.`
+                  : readErrorSkippedCount > 0
+                    ? `${readErrorSkippedCount} file(s) skipped due to read or access errors.`
+                    : `${otherSkippedItems.length} file(s) skipped safely (such as active browser downloads).`}
+              </span>
+            </span>
+            {showOtherSkipped ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            )}
+          </button>
+          {showOtherSkipped && (
+            <ul className="space-y-1 border-t border-[var(--border-subtle)] px-4 py-2.5">
+              {otherSkippedItems.map((item, idx) => (
+                <li
+                  key={`${item.path ?? item.fileName ?? "skip"}-${idx}`}
+                  className="flex flex-wrap items-baseline justify-between gap-2 text-[11px]"
+                >
+                  <span className="font-mono text-[var(--text-primary)]">
+                    {item.fileName ?? item.path ?? "Unnamed file"}
+                  </span>
+                  <span className="text-[var(--text-muted)]">
+                    {item.reasonText ?? "Skipped safely."}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
       {plan.warnings.length > 0 && (
         <div className="space-y-1.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-3.5 py-3 text-xs">
-          <div className="flex items-center gap-1.5 font-semibold text-[var(--status-warning)]">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Warnings ({plan.warnings.length})
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--status-warning)]">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {extractionWarningCount > 0
+                ? `${extractionWarningCount} file(s) skipped deep text extraction (${plan.warnings.length} total warning(s))`
+                : `Warnings (${plan.warnings.length})`}
+            </div>
+            {plan.warnings.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllWarnings((prev) => !prev)}
+                className="text-[11px] font-medium text-[var(--status-warning)] underline-offset-2 hover:underline cursor-pointer"
+              >
+                {showAllWarnings
+                  ? "Show fewer"
+                  : `Show all ${plan.warnings.length}`}
+              </button>
+            )}
           </div>
           <ul className="space-y-1 pl-5 text-[var(--text-secondary)] list-disc">
-            {plan.warnings.slice(0, 5).map((warning, idx) => (
-              <li key={`${warning.path ?? "warn"}-${idx}`}>
-                {warning.message}
-              </li>
-            ))}
+            {(showAllWarnings ? plan.warnings : plan.warnings.slice(0, 5)).map(
+              (warning, idx) => (
+                <li
+                  key={`${warning.path ?? warning.fileName ?? "warn"}-${idx}`}
+                >
+                  {warning.message}
+                </li>
+              ),
+            )}
           </ul>
         </div>
       )}

@@ -169,4 +169,54 @@ describe("OrganizationPlanPreview", () => {
       }),
     );
   });
+
+  it("shows grouped skipped read-error counts and expandable extraction warnings", () => {
+    const planWithIssues: OrganizationPlan = {
+      ...SAMPLE_PLAN,
+      skipped: [
+        {
+          path: "/Users/alice/Downloads/locked.pdf",
+          fileName: "locked.pdf",
+          reasonCode: "FILE_READ_ERROR",
+          reasonText: "Skipped due to file read error: Access is denied",
+        },
+      ],
+      warnings: [
+        {
+          code: "TEXT_EXTRACTION_SKIPPED",
+          fileName: "corrupt.pdf",
+          path: "/Users/alice/Downloads/corrupt.pdf",
+          message:
+            "Skipped deep text extraction for 'corrupt.pdf' (Invalid PDF header); organized using filename & metadata.",
+        },
+      ],
+    };
+
+    render(
+      <TooltipProvider>
+        <OrganizationPlanPreview
+          plan={planWithIssues}
+          submitting={false}
+          onApprove={vi.fn()}
+          onReject={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    const skippedBtn = screen.getByText(
+      /1 file\(s\) skipped due to read or access errors/i,
+    );
+    expect(skippedBtn).toBeInTheDocument();
+    fireEvent.click(skippedBtn);
+    expect(screen.getByText("locked.pdf")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Skipped due to file read error: Access is denied/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 file\(s\) skipped deep text extraction/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Skipped deep text extraction for 'corrupt\.pdf'/i),
+    ).toBeInTheDocument();
+  });
 });

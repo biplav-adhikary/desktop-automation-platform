@@ -117,6 +117,28 @@ class AiFolderOrganizerEndToEndTest {
                     String capId = root.path("capabilityId").asText();
                     JsonNode args = root.path("arguments");
 
+                    if ("native.fs.move@1".equals(capId)
+                            && args.path("sourcePath").asText().contains("locked_during_move")) {
+                        Map<String, Object> errEnvelope = new LinkedHashMap<>();
+                        errEnvelope.put("requestId", root.path("requestId").asText());
+                        errEnvelope.put("status", "ERROR");
+                        errEnvelope.put("strategy", "HEADLESS");
+                        errEnvelope.put("durationMs", 1L);
+                        errEnvelope.put("untrustedData", false);
+                        errEnvelope.put(
+                                "error",
+                                Map.of(
+                                        "code",
+                                        "INTERNAL_ERROR",
+                                        "message",
+                                        "The process cannot access the file because it is being"
+                                                + " used by another process.",
+                                        "retryable",
+                                        false));
+                        sendJson(exchange, 200, JSON.writeValueAsString(errEnvelope));
+                        return;
+                    }
+
                     Map<String, Object> result =
                             switch (capId) {
                                 case "native.fs.scan@1" -> handleScan(args);
@@ -470,6 +492,140 @@ class AiFolderOrganizerEndToEndTest {
         assertFalse(Files.exists(workspace.resolve("Private")));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void skipsUnreadableExtractionFailedAndLockedFilesAndReportsThemInResults() throws Exception {
+        modelConfigService.saveConfig(
+                "default",
+                new SaveModelConfigRequest("gemini", "gemini-4-hydrogen", null, true, true));
+
+        Path workspace = tempDir.resolve("fault-isolation-folder");
+        Files.createDirectories(workspace);
+
+        Path corruptPdf = workspace.resolve("corrupt_scan.pdf");
+        Path healthy = workspace.resolve("healthy_notes.txt");
+        Path lockedMove = workspace.resolve("locked_during_move.txt");
+        Path unreadable = workspace.resolve("unreadable_locked.txt");
+
+        Files.writeString(corruptPdf, "NOT_A_PDF");
+        Files.writeString(healthy, "Meeting notes for Q4 roadmap");
+        Files.writeString(lockedMove, "Open in another editor");
+        Files.writeString(unreadable, "Permission denied fixture");
+
+        // Sorted eligible files (excluding unreadable):
+        // F1 = corrupt_scan.pdf, F2 = healthy_notes.txt, F3 = locked_during_move.txt
+        when(modelGateway.generateStructured(eq("default"), any(ModelRequest.class)))
+                .thenReturn(
+                        new ModelResponse(
+                                "gemini",
+                                "gemini-4-hydrogen",
+                                ModelLocality.CLOUD,
+                                "{}",
+                                Map.of(
+                                        "assistantMessage",
+                                        "Grouped files into Documents.",
+                                        "folders",
+                                        List.of(
+                                                Map.of(
+                                                        "path",
+                                                        "Documents",
+                                                        "description",
+                                                        "General documents")),
+                                        "assignments",
+                                        List.of(
+                                                Map.of(
+                                                        "fileId",
+                                                        "F1",
+                                                        "folderPath",
+                                                        "Documents",
+                                                        "confidence",
+                                                        "MEDIUM",
+                                                        "reason",
+                                                        "PDF document"),
+                                                Map.of(
+                                                        "fileId",
+                                                        "F2",
+                                                        "folderPath",
+                                                        "Documents",
+                                                        "confidence",
+                                                        "HIGH",
+                                                        "reason",
+                                                        "Meeting notes"),
+                                                Map.of(
+                                                        "fileId",
+                                                        "F3",
+                                                        "folderPath",
+                                                        "Documents",
+                                                        "confidence",
+                                                        "HIGH",
+                                                        "reason",
+                                                        "Text document")),
+                                        "suggestions",
+                                        List.of("Keep PDFs separate")),
+                                100,
+                                80,
+                                50L));
+
+        ExecutionResponse awaiting =
+                runtimeService.startExecution(
+                        "default",
+                        new StartExecutionRequest(
+                                "ai-folder-organizer",
+                                null,
+                                Map.of("targetDirectory", workspace.toString()),
+                                new InvocationScope(List.of(), List.of(workspace.toString())),
+                                false));
+        assertEquals(ExecutionState.AWAITING_APPROVAL, awaiting.state());
+
+        Map<String, Object> plan =
+                (Map<String, Object>) awaiting.pendingApproval().impact().get("plan");
+        List<Map<String, Object>> skipped = (List<Map<String, Object>>) plan.get("skipped");
+        List<Map<String, Object>> warnings = (List<Map<String, Object>>) plan.get("warnings");
+
+        assertTrue(
+                skipped.stream()
+                        .anyMatch(s ->
+                                "FILE_READ_ERROR".equals(s.get("reasonCode"))
+                                        && "unreadable_locked.txt".equals(s.get("fileName"))),
+                "Unreadable file must be safely skipped and reported in plan.skipped");
+        assertTrue(
+                warnings.stream()
+                        .anyMatch(w ->
+                                "TEXT_EXTRACTION_SKIPPED".equals(w.get("code"))
+                                        && "corrupt_scan.pdf".equals(w.get("fileName"))),
+                "Corrupt PDF extraction failure must emit a TEXT_EXTRACTION_SKIPPED warning");
+
+        // Approve -> corruptPdf and healthy move cleanly; lockedMove fails gracefully and is
+        // reported in applyResult.failedItems while overall execution still SUCCEEDS.
+        ExecutionResponse done =
+                runtimeService.decideApproval(
+                        "default",
+                        awaiting.id(),
+                        awaiting.pendingApproval().id(),
+                        new ApprovalDecisionRequest(ApprovalDecision.APPROVE, "Apply"));
+
+        assertEquals(
+                ExecutionState.SUCCEEDED,
+                done.state(),
+                () -> "Expected SUCCEEDED with partial skip, got error: " + done.error());
+
+        assertTrue(Files.exists(workspace.resolve("Documents/corrupt_scan.pdf")));
+        assertTrue(Files.exists(workspace.resolve("Documents/healthy_notes.txt")));
+        assertTrue(Files.exists(lockedMove), "Locked file should remain in place safely");
+        assertTrue(Files.exists(unreadable), "Unreadable file should remain untouched");
+
+        Map<String, Object> applyResult = (Map<String, Object>) done.summary().get("applyResult");
+        assertEquals(Boolean.TRUE, applyResult.get("partialSuccess"));
+        assertEquals(2, ((Number) applyResult.get("movedCount")).intValue());
+        assertEquals(1, ((Number) applyResult.get("failedCount")).intValue());
+        List<Map<String, Object>> failedItems =
+                (List<Map<String, Object>>) applyResult.get("failedItems");
+        assertEquals(1, failedItems.size());
+        assertEquals("locked_during_move.txt", failedItems.getFirst().get("fileName"));
+        assertTrue(done.summary().containsKey("planSkipped"));
+        assertTrue(done.summary().containsKey("planWarnings"));
+    }
+
     private static Map<String, Object> handleScan(JsonNode args) throws IOException {
         Path dir = Path.of(args.path("path").asText());
         boolean recursive = args.path("recursive").asBoolean(false);
@@ -500,6 +656,15 @@ class AiFolderOrganizerEndToEndTest {
         List<Map<String, Object>> items = new ArrayList<>();
         for (JsonNode pathNode : args.path("paths")) {
             Path p = Path.of(pathNode.asText());
+            if (p.getFileName().toString().contains("unreadable_locked")) {
+                items.add(
+                        Map.of(
+                                "path",
+                                p.toString(),
+                                "error",
+                                "Unable to open file: Access is denied (os error 5)"));
+                continue;
+            }
             String snippet = Files.exists(p) ? Files.readString(p) : "";
             items.add(
                     Map.of(
@@ -523,6 +688,21 @@ class AiFolderOrganizerEndToEndTest {
         List<Map<String, Object>> docs = new ArrayList<>();
         for (JsonNode pathNode : args.path("paths")) {
             Path p = Path.of(pathNode.asText());
+            if (p.getFileName().toString().contains("corrupt_scan")) {
+                docs.add(
+                        Map.of(
+                                "path",
+                                p.toString(),
+                                "extractionMethod",
+                                "pdf",
+                                "charCount",
+                                0,
+                                "truncated",
+                                false,
+                                "error",
+                                "PDF parser encountered malformed or unsupported content."));
+                continue;
+            }
             docs.add(
                     Map.of(
                             "path",

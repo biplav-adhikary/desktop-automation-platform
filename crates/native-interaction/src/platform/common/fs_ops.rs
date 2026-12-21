@@ -200,6 +200,27 @@ pub fn inspect_file_core(
     sniff_magic_bytes: bool,
     read_text_snippet: bool,
 ) -> FsInspectedItem {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        inspect_file_core_inner(path, sniff_magic_bytes, read_text_snippet)
+    }))
+    .unwrap_or_else(|_| FsInspectedItem {
+        path: path.to_string_lossy().to_string(),
+        detected_mime: None,
+        detected_category: None,
+        extension_mismatch: false,
+        is_screenshot: false,
+        source_domain: None,
+        finder_tags: Vec::new(),
+        text_snippet: None,
+        error: Some("Unexpected error while inspecting file header.".to_string()),
+    })
+}
+
+fn inspect_file_core_inner(
+    path: &Path,
+    sniff_magic_bytes: bool,
+    read_text_snippet: bool,
+) -> FsInspectedItem {
     let mut item = FsInspectedItem {
         path: path.to_string_lossy().to_string(),
         detected_mime: None,
@@ -262,7 +283,18 @@ pub fn inspect_file_core(
 /// Computes streaming SHA-256 hashes for a bounded list of pre-validated paths.
 pub fn hash_files_sha256(paths: &[PathBuf], max_file_bytes: Option<u64>) -> Vec<FsHashedItem> {
     let cap = max_file_bytes.unwrap_or(DEFAULT_MAX_HASH_BYTES);
-    paths.iter().map(|p| hash_single_file(p, cap)).collect()
+    paths
+        .iter()
+        .map(|p| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hash_single_file(p, cap)))
+                .unwrap_or_else(|_| FsHashedItem {
+                    path: p.to_string_lossy().to_string(),
+                    sha256: None,
+                    bytes_hashed: 0,
+                    error: Some("Unexpected error while hashing file.".to_string()),
+                })
+        })
+        .collect()
 }
 
 fn hash_single_file(path: &Path, max_file_bytes: u64) -> FsHashedItem {

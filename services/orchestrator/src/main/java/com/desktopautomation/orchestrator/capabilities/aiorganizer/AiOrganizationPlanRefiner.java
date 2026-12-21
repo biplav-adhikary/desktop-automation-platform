@@ -112,6 +112,14 @@ public class AiOrganizationPlanRefiner implements PlanRefinerPort {
                 prepared.get("skippedDownloads") instanceof List<?> l
                         ? (List<Map<String, Object>>) l
                         : List.of();
+        List<Map<String, Object>> skippedUnreadable =
+                prepared.get("skippedUnreadable") instanceof List<?> l
+                        ? (List<Map<String, Object>>) l
+                        : List.of();
+        List<Map<String, Object>> extractionWarnings =
+                prepared.get("extractionWarnings") instanceof List<?> l
+                        ? (List<Map<String, Object>>) l
+                        : List.of();
         Map<String, Object> privacySummary =
                 prepared.get("privacySummary") instanceof Map<?, ?> m
                         ? (Map<String, Object>) m
@@ -148,6 +156,8 @@ public class AiOrganizationPlanRefiner implements PlanRefinerPort {
                         existingPaths,
                         ignoredFiles,
                         skippedDownloads,
+                        skippedUnreadable,
+                        extractionWarnings,
                         privacySummary,
                         llmResp.structuredJson(),
                         maxDepth,

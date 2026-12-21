@@ -57,6 +57,37 @@ public class AiOrganizationPlanCompiler {
             boolean allowAiRenaming,
             boolean deduplicateByContent,
             OrganizationPlan previousPlan) {
+        return compile(
+                rootDirectory,
+                fileIndex,
+                existingPaths,
+                ignoredFiles,
+                skippedDownloads,
+                List.of(),
+                List.of(),
+                privacySummary,
+                llmStructuredOutput,
+                maxFolderDepth,
+                allowAiRenaming,
+                deduplicateByContent,
+                previousPlan);
+    }
+
+    @SuppressWarnings("unchecked")
+    public CompilationResult compile(
+            String rootDirectory,
+            Map<String, Map<String, Object>> fileIndex,
+            List<String> existingPaths,
+            List<Map<String, Object>> ignoredFiles,
+            List<Map<String, Object>> skippedDownloads,
+            List<Map<String, Object>> skippedUnreadable,
+            List<Map<String, Object>> extractionWarnings,
+            Map<String, Object> privacySummary,
+            Map<String, Object> llmStructuredOutput,
+            int maxFolderDepth,
+            boolean allowAiRenaming,
+            boolean deduplicateByContent,
+            OrganizationPlan previousPlan) {
         if (rootDirectory == null || rootDirectory.isBlank()) {
             throw new IllegalArgumentException(
                     "rootDirectory is required to compile an OrganizationPlan.");
@@ -116,6 +147,9 @@ public class AiOrganizationPlanCompiler {
         Map<String, List<PlannedFileOperation>> opsByFolder = new LinkedHashMap<>();
         Set<String> directoriesToCreate = new LinkedHashSet<>();
         List<Map<String, Object>> warnings = new ArrayList<>();
+        if (extractionWarnings != null) {
+            warnings.addAll(extractionWarnings);
+        }
 
         int filesToMove = 0;
         int duplicateCount = 0;
@@ -356,6 +390,9 @@ public class AiOrganizationPlanCompiler {
         if (skippedDownloads != null) {
             skipped.addAll(skippedDownloads);
         }
+        if (skippedUnreadable != null) {
+            skipped.addAll(skippedUnreadable);
+        }
 
         String assistantMessage = stringVal(safeLlm.get("assistantMessage"), "").trim();
         if (assistantMessage.isBlank()) {
@@ -386,12 +423,17 @@ public class AiOrganizationPlanCompiler {
                         ? n.intValue()
                         : 0;
         int ignoredCount = ignoredFiles == null ? 0 : ignoredFiles.size();
+        int skippedDueToErrorsCount = skippedUnreadable == null ? 0 : skippedUnreadable.size();
+        int extractionSkippedCount = extractionWarnings == null ? 0 : extractionWarnings.size();
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalFilesAnalyzed", fileIndex.size());
         summary.put("filesToMove", filesToMove);
         summary.put("filesSkipped", skipped.size() + (fileIndex.size() - filesToMove));
         summary.put("ignoredCount", ignoredCount);
+        summary.put("skippedDueToErrorsCount", skippedDueToErrorsCount);
+        summary.put("extractionSkippedCount", extractionSkippedCount);
+        summary.put("warningsCount", warnings.size());
         summary.put("redactedForAiCount", redactedCount);
         summary.put("renamedCount", renamedCount);
         summary.put("proposedFolderCount", proposedTree.size());
