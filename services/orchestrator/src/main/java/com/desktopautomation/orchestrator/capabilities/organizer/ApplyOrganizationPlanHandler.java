@@ -374,11 +374,15 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
                         Map.of(
                                 "opId",
                                 move.opId(),
+                                "fileName",
+                                move.fileName(),
                                 "sourcePath",
                                 move.sourcePath(),
                                 "destinationPath",
                                 move.destinationPath(),
                                 "error",
+                                outcome.errorMessage(),
+                                "reason",
                                 outcome.errorMessage()));
             }
         }
@@ -457,19 +461,42 @@ public class ApplyOrganizationPlanHandler implements LocalCapabilityHandler {
             }
         }
 
+        if (!failedItems.isEmpty()) {
+            context.eventRepository()
+                    .append(
+                            context.profileId(),
+                            context.executionId(),
+                            ExecutionState.RUNNING,
+                            "APPLY_ITEMS_SKIPPED",
+                            "Skipped "
+                                    + failedItems.size()
+                                    + " file(s) due to file lock or OS move error.",
+                            context.stepId(),
+                            Map.of("failedCount", failedItems.size(), "movedCount", movedCount));
+        }
+
         // Persist completedOpIds into checkpoint so pause/resume skips already-moved items.
         context.checkpoint().put("appliedOpIds", new ArrayList<>(completedOpIds));
 
         String manifestPath =
                 writeRollbackManifestIfFileBacked(context.executionId(), manifestEntries);
+        boolean verified = totalPlanned == 0 || movedCount > 0;
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("verified", failedItems.isEmpty());
+        summary.put("verified", verified);
+        summary.put("partialSuccess", !failedItems.isEmpty() && movedCount > 0);
         summary.put("movedCount", movedCount);
         summary.put("failedCount", failedItems.size());
+        summary.put("skippedDueToErrorsCount", failedItems.size());
         summary.put("excludedCount", excludedOps.size());
         summary.put("directoriesCreated", dirsCreated);
         summary.put("emptyDirectoriesRemoved", emptyDirsRemoved);
         summary.put("failedItems", failedItems);
+        if (!plan.skipped().isEmpty()) {
+            summary.put("planSkipped", plan.skipped());
+        }
+        if (!plan.warnings().isEmpty()) {
+            summary.put("planWarnings", plan.warnings());
+        }
         if (manifestPath != null) {
             summary.put("rollbackManifestPath", manifestPath);
         }

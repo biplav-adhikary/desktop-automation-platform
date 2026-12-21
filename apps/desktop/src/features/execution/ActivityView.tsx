@@ -1,8 +1,10 @@
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Maximize2,
@@ -24,6 +26,8 @@ import type {
   ExecutionResponse,
   ExecutionState,
   FolderAuditReport,
+  OrganizationApplyResult,
+  OrganizationFailedMoveItem,
   OrganizationPlan,
   WorkflowSummary,
 } from "@/api/workflowClient";
@@ -123,6 +127,109 @@ function extractFolderAuditEntries(
       sizeBytes: typeof item.sizeBytes === "number" ? item.sizeBytes : 0,
     }))
     .filter((item) => item.name.length > 0 && item.path.length > 0);
+}
+
+interface OrganizerOutcomeNotes {
+  failedMoves: OrganizationFailedMoveItem[];
+  skippedReadErrors: OrganizationPlan["skipped"];
+  skippedDownloads: OrganizationPlan["skipped"];
+  ignoredFiles: OrganizationPlan["skipped"];
+  extractionWarnings: OrganizationPlan["warnings"];
+  otherWarnings: OrganizationPlan["warnings"];
+}
+
+function extractOrganizerOutcomeNotes(
+  execution: ExecutionResponse | null,
+): OrganizerOutcomeNotes | null {
+  if (!execution || execution.state !== "SUCCEEDED") return null;
+  if (
+    execution.workflowId !== "ai-folder-organizer" &&
+    execution.workflowId !== "workspace-organizer"
+  ) {
+    return null;
+  }
+
+  const summary = execution.summary ?? {};
+  const steps =
+    execution.checkpoint?.steps &&
+    typeof execution.checkpoint.steps === "object"
+      ? (execution.checkpoint.steps as Record<string, unknown>)
+      : {};
+
+  const applyFromSummary =
+    summary.applyResult && typeof summary.applyResult === "object"
+      ? (summary.applyResult as OrganizationApplyResult)
+      : null;
+  const applyStep =
+    steps.apply_plan && typeof steps.apply_plan === "object"
+      ? ((steps.apply_plan as Record<string, unknown>).result as
+          OrganizationApplyResult | undefined)
+      : undefined;
+  const applyResult = applyFromSummary ?? applyStep ?? null;
+
+  const buildPlanResult =
+    steps.build_plan && typeof steps.build_plan === "object"
+      ? ((steps.build_plan as Record<string, unknown>).result as
+          Partial<OrganizationPlan> | undefined)
+      : undefined;
+
+  const failedMoves: OrganizationFailedMoveItem[] = Array.isArray(
+    applyResult?.failedItems,
+  )
+    ? applyResult.failedItems
+    : [];
+
+  const rawSkipped = Array.isArray(summary.planSkipped)
+    ? (summary.planSkipped as OrganizationPlan["skipped"])
+    : Array.isArray(applyResult?.planSkipped)
+      ? applyResult.planSkipped
+      : Array.isArray(buildPlanResult?.skipped)
+        ? buildPlanResult.skipped
+        : [];
+
+  const rawWarnings = Array.isArray(summary.planWarnings)
+    ? (summary.planWarnings as OrganizationPlan["warnings"])
+    : Array.isArray(applyResult?.planWarnings)
+      ? applyResult.planWarnings
+      : Array.isArray(buildPlanResult?.warnings)
+        ? buildPlanResult.warnings
+        : [];
+
+  const skippedReadErrors = rawSkipped.filter(
+    (s) => s.reasonCode === "FILE_READ_ERROR",
+  );
+  const skippedDownloads = rawSkipped.filter(
+    (s) => s.reasonCode === "ACTIVE_DOWNLOAD",
+  );
+  const ignoredFiles = rawSkipped.filter(
+    (s) => s.reasonCode === "IGNORED_BY_PATTERN",
+  );
+  const extractionWarnings = rawWarnings.filter(
+    (w) => w.code === "TEXT_EXTRACTION_SKIPPED",
+  );
+  const otherWarnings = rawWarnings.filter(
+    (w) => w.code !== "TEXT_EXTRACTION_SKIPPED",
+  );
+
+  if (
+    failedMoves.length === 0 &&
+    skippedReadErrors.length === 0 &&
+    skippedDownloads.length === 0 &&
+    ignoredFiles.length === 0 &&
+    extractionWarnings.length === 0 &&
+    otherWarnings.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    failedMoves,
+    skippedReadErrors,
+    skippedDownloads,
+    ignoredFiles,
+    extractionWarnings,
+    otherWarnings,
+  };
 }
 
 function extractCheckpointPlan(
@@ -293,6 +400,7 @@ export function ActivityView({
 }: ActivityViewProps) {
   const [filter, setFilter] = useState<RunFilter>("ALL");
   const [layoutMode, setLayoutMode] = useState<ActivityLayoutMode>("split");
+  const [showSkippedDetails, setShowSkippedDetails] = useState(false);
   const isWideLayout = useIsWideLayout();
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollEdge, setScrollEdge] = useState({ top: false, bottom: false });
@@ -409,6 +517,7 @@ export function ActivityView({
 
   const comparisonReport = extractComparisonReport(activeExecution);
   const dryRunPlan = extractCheckpointPlan(activeExecution);
+  const organizerNotes = extractOrganizerOutcomeNotes(activeExecution);
   const folderAuditReport = extractFolderAuditReport(activeExecution);
   const aiAuditBrief = extractAiAuditBrief(activeExecution);
   const folderAuditEntries = folderAuditReport
@@ -911,6 +1020,9 @@ export function ActivityView({
                             {recordedMovesCount > 0
                               ? `${recordedMovesCount} file move(s) recorded in the local rollback journal.`
                               : "Reversible changes recorded in the local rollback journal."}
+                            {organizerNotes &&
+                              organizerNotes.failedMoves.length > 0 &&
+                              ` ${organizerNotes.failedMoves.length} file(s) skipped due to file lock or move error.`}
                           </div>
                         </div>
                       </div>
@@ -954,6 +1066,149 @@ export function ActivityView({
                         </div>
                       </div>
                     )}
+
+                  {/* Skipped Files & Warnings Summary for Completed Organizer Runs */}
+                  {organizerNotes && !dryRunPlan && (
+                    <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setShowSkippedDetails((prev) => !prev)}
+                        className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" />
+                          <div className="space-y-0.5">
+                            <div className="font-semibold text-[var(--status-warning)]">
+                              Skipped Files &amp; Run Notes
+                            </div>
+                            <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[var(--text-secondary)]">
+                              {organizerNotes.failedMoves.length > 0 && (
+                                <span>
+                                  {organizerNotes.failedMoves.length} file(s)
+                                  skipped due to file lock or move error
+                                </span>
+                              )}
+                              {organizerNotes.skippedReadErrors.length > 0 && (
+                                <span>
+                                  {organizerNotes.skippedReadErrors.length}{" "}
+                                  file(s) skipped due to read/access error
+                                </span>
+                              )}
+                              {organizerNotes.extractionWarnings.length > 0 && (
+                                <span>
+                                  {organizerNotes.extractionWarnings.length}{" "}
+                                  file(s) skipped deep text extraction
+                                  (organized by filename)
+                                </span>
+                              )}
+                              {organizerNotes.skippedDownloads.length > 0 && (
+                                <span>
+                                  {organizerNotes.skippedDownloads.length}{" "}
+                                  active download(s) skipped
+                                </span>
+                              )}
+                              {organizerNotes.ignoredFiles.length > 0 && (
+                                <span>
+                                  {organizerNotes.ignoredFiles.length} file(s)
+                                  ignored by pattern
+                                </span>
+                              )}
+                              {organizerNotes.otherWarnings.length > 0 && (
+                                <span>
+                                  {organizerNotes.otherWarnings.length}{" "}
+                                  additional note(s)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        {showSkippedDetails ? (
+                          <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                        ) : (
+                          <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                        )}
+                      </button>
+
+                      {showSkippedDetails && (
+                        <div className="space-y-2 border-t border-[var(--status-warning-border)] px-4 py-3 text-[11px] text-[var(--text-secondary)]">
+                          {organizerNotes.failedMoves.map((item, idx) => (
+                            <div
+                              key={`move-fail-${item.sourcePath ?? idx}`}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <span className="font-mono text-[var(--text-primary)]">
+                                {item.fileName ?? item.sourcePath ?? "File"}
+                              </span>
+                              <span>
+                                Skipped move:{" "}
+                                {item.reason ?? item.error ?? "OS move error"}
+                              </span>
+                            </div>
+                          ))}
+                          {organizerNotes.skippedReadErrors.map((item, idx) => (
+                            <div
+                              key={`read-err-${item.path ?? idx}`}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <span className="font-mono text-[var(--text-primary)]">
+                                {item.fileName ?? item.path ?? "File"}
+                              </span>
+                              <span>
+                                {item.reasonText ?? "Unable to read file"}
+                              </span>
+                            </div>
+                          ))}
+                          {organizerNotes.extractionWarnings.map(
+                            (warn, idx) => (
+                              <div
+                                key={`ext-warn-${warn.path ?? warn.fileName ?? idx}`}
+                                className="flex flex-wrap items-baseline justify-between gap-2"
+                              >
+                                <span className="font-mono text-[var(--text-primary)]">
+                                  {warn.fileName ?? "Document"}
+                                </span>
+                                <span>
+                                  {warn.message ??
+                                    "Skipped deep text extraction"}
+                                </span>
+                              </div>
+                            ),
+                          )}
+                          {organizerNotes.skippedDownloads.map((item, idx) => (
+                            <div
+                              key={`dl-skip-${item.path ?? idx}`}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <span className="font-mono text-[var(--text-primary)]">
+                                {item.fileName ?? item.path ?? "Download"}
+                              </span>
+                              <span>
+                                {item.reasonText ?? "Active browser download"}
+                              </span>
+                            </div>
+                          ))}
+                          {organizerNotes.ignoredFiles.map((item, idx) => (
+                            <div
+                              key={`ign-skip-${item.path ?? idx}`}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <span className="font-mono text-[var(--text-primary)]">
+                                {item.fileName ?? item.path ?? "File"}
+                              </span>
+                              <span>
+                                {item.reasonText ?? "Ignored by user pattern"}
+                              </span>
+                            </div>
+                          ))}
+                          {organizerNotes.otherWarnings.map((warn, idx) => (
+                            <div key={`other-warn-${idx}`}>
+                              {warn.message ?? "Warning"}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Folder Audit Report (v2 Rich Intelligence or v1 Legacy) */}
                   {(folderAuditReport || folderAuditEntries) && (

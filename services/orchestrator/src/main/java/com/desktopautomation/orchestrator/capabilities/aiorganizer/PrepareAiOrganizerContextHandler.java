@@ -69,11 +69,12 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
         List<Map<String, Object>> entries = asMapList(arguments.get("entries"));
         List<Map<String, Object>> ignoredFiles = asMapList(arguments.get("ignoredFiles"));
         List<Map<String, Object>> skippedDownloads = asMapList(arguments.get("skippedDownloads"));
-        Map<String, Map<String, Object>> inspectByPath =
-                indexByPath(asMapList(arguments.get("inspectItems")));
+        List<Map<String, Object>> inspectItems = asMapList(arguments.get("inspectItems"));
+        List<Map<String, Object>> extractedDocs = asMapList(arguments.get("extractedDocuments"));
+        Map<String, Map<String, Object>> inspectByPath = indexByPath(inspectItems);
         Map<String, String> shaByPath = indexHashes(asMapList(arguments.get("hashes")));
-        Map<String, String> extractedTextByPath =
-                indexExtractedText(asMapList(arguments.get("extractedDocuments")));
+        Map<String, String> extractedTextByPath = indexExtractedText(extractedDocs);
+        Map<String, String> extractErrorByPath = indexExtractionErrors(extractedDocs);
 
         Set<String> excludedPaths = new HashSet<>();
         for (Map<String, Object> item : ignoredFiles) {
@@ -83,6 +84,8 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
             excludedPaths.add(stringVal(item.get("path"), ""));
         }
 
+        List<Map<String, Object>> skippedUnreadable = new ArrayList<>();
+        List<Map<String, Object>> extractionWarnings = new ArrayList<>();
         List<Map<String, Object>> eligibleFiles = new ArrayList<>();
         List<String> existingPaths = new ArrayList<>();
         for (Map<String, Object> entry : entries) {
@@ -90,12 +93,53 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
                 continue;
             }
             String path = stringVal(entry.get("path"), "");
+            String name = stringVal(entry.get("name"), "");
             if (path.isBlank()) {
                 continue;
             }
             existingPaths.add(path);
-            if (!excludedPaths.contains(path)) {
-                eligibleFiles.add(entry);
+            if (excludedPaths.contains(path)) {
+                continue;
+            }
+            Map<String, Object> inspect = inspectByPath.get(path);
+            String inspectError = inspect == null ? "" : stringVal(inspect.get("error"), "").trim();
+            if (!inspectError.isBlank()) {
+                String compactReason = compactErrorReason(inspectError);
+                String relativePath = computeRelativePath(rootPath, path, name);
+                skippedUnreadable.add(
+                        Map.of(
+                                "path",
+                                path,
+                                "fileName",
+                                name,
+                                "relativePath",
+                                relativePath,
+                                "reasonCode",
+                                "FILE_READ_ERROR",
+                                "reasonText",
+                                "Skipped due to file read error: " + compactReason));
+                continue;
+            }
+            eligibleFiles.add(entry);
+            String extractError = extractErrorByPath.getOrDefault(path, "");
+            if (!extractError.isBlank()) {
+                String compactReason = compactErrorReason(extractError);
+                extractionWarnings.add(
+                        Map.of(
+                                "code",
+                                "TEXT_EXTRACTION_SKIPPED",
+                                "fileName",
+                                name,
+                                "path",
+                                path,
+                                "reason",
+                                compactReason,
+                                "message",
+                                "Skipped deep text extraction for '"
+                                        + name
+                                        + "' ("
+                                        + compactReason
+                                        + "); organized using filename & metadata."));
             }
         }
 
@@ -233,6 +277,8 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
         privacySummary.put("codeFileCount", codeFileCount);
         privacySummary.put("sensitiveFileCount", sensitiveFileCount);
         privacySummary.put("ignoredCount", ignoredFiles.size());
+        privacySummary.put("skippedDueToErrorsCount", skippedUnreadable.size());
+        privacySummary.put("extractionSkippedCount", extractionWarnings.size());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("rootDirectory", rootDir);
@@ -241,6 +287,8 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
         result.put("existingPaths", existingPaths);
         result.put("ignoredFiles", ignoredFiles);
         result.put("skippedDownloads", skippedDownloads);
+        result.put("skippedUnreadable", skippedUnreadable);
+        result.put("extractionWarnings", extractionWarnings);
         result.put("privacySummary", privacySummary);
         result.put("totalEligibleFiles", eligibleFiles.size());
         return result;
@@ -354,6 +402,26 @@ public class PrepareAiOrganizerContextHandler implements LocalCapabilityHandler 
             }
         }
         return map;
+    }
+
+    private static Map<String, String> indexExtractionErrors(List<Map<String, Object>> docs) {
+        Map<String, String> map = new HashMap<>();
+        for (Map<String, Object> doc : docs) {
+            String path = stringVal(doc.get("path"), "");
+            String err = stringVal(doc.get("error"), "").trim();
+            if (!path.isBlank() && !err.isBlank()) {
+                map.put(path, err);
+            }
+        }
+        return map;
+    }
+
+    private static String compactErrorReason(String raw) {
+        String singleLine = raw.replaceAll("\\s+", " ").trim();
+        if (singleLine.length() <= 140) {
+            return singleLine;
+        }
+        return singleLine.substring(0, 137) + "...";
     }
 
     private static String stripExt(String name) {

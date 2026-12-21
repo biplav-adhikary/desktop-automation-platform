@@ -1,6 +1,9 @@
 use std::fs::File;
 use std::io::Read;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use crate::contract::{FsExtractTextResult, FsExtractedDocument};
 
@@ -11,6 +14,9 @@ const HARD_MAX_TOTAL_CHARS: usize = 200_000;
 const DEFAULT_MAX_FILE_BYTES: u64 = 15 * 1024 * 1024; // 15 MiB safety cap
 const MAX_TEXT_READ_BYTES: usize = 512 * 1024; // 512 KiB for raw text files
 const MAX_XML_ENTRY_BYTES: usize = 2 * 1024 * 1024; // 2 MiB per OOXML XML entry
+const PDF_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024; // Avoid Windows 1 MiB default thread stack overflow on deep PDFs
+const PER_PDF_EXTRACT_TIMEOUT: Duration = Duration::from_secs(5);
+const BATCH_EXTRACT_SOFT_BUDGET: Duration = Duration::from_secs(20);
 
 /// Function signature for platform-specific local image OCR (e.g. macOS Apple Vision).
 pub type ImageOcrFn<'a> = &'a dyn Fn(&Path) -> Result<String, String>;
@@ -43,22 +49,43 @@ pub fn extract_text_batch(
     let mut documents = Vec::with_capacity(paths.len());
     let mut total_chars_extracted = 0usize;
     let mut budget_exhausted = false;
+    let batch_started = Instant::now();
 
     for path in paths {
         if total_chars_extracted >= total_cap {
             budget_exhausted = true;
             break;
         }
+        if paths.len() > 1 && batch_started.elapsed() >= BATCH_EXTRACT_SOFT_BUDGET {
+            budget_exhausted = true;
+            documents.push(error_doc(
+                path.to_string_lossy().to_string(),
+                "skipped",
+                "Skipped deep text extraction: batch time budget reached.".to_string(),
+            ));
+            continue;
+        }
         let remaining_budget = total_cap - total_chars_extracted;
         let effective_char_limit = per_file_cap.min(remaining_budget);
 
-        let doc = extract_single_document(
-            path,
-            effective_char_limit,
-            file_bytes_cap,
-            enable_ocr,
-            image_ocr,
-        );
+        let path_str_fallback = path.to_string_lossy().to_string();
+        let doc = match catch_unwind(AssertUnwindSafe(|| {
+            extract_single_document(
+                path,
+                effective_char_limit,
+                file_bytes_cap,
+                enable_ocr,
+                image_ocr,
+            )
+        })) {
+            Ok(doc) => doc,
+            Err(_) => error_doc(
+                path_str_fallback,
+                "skipped",
+                "Skipped file because its parser encountered malformed or unsupported content."
+                    .to_string(),
+            ),
+        };
         total_chars_extracted += doc.char_count;
         documents.push(doc);
     }
@@ -267,9 +294,61 @@ fn extract_rtf(path: &Path, path_str: &str, max_chars: usize) -> FsExtractedDocu
 }
 
 fn extract_pdf(path: &Path, path_str: &str, max_chars: usize) -> FsExtractedDocument {
+    // Quick magic-header sanity check so misnamed/corrupt files never enter the PDF parser.
+    match read_bounded_bytes(path, 1024) {
+        Ok(header) => {
+            if !header.windows(5).any(|w| w == b"%PDF-") {
+                return error_doc(
+                    path_str.to_string(),
+                    "pdf",
+                    "File does not have a valid PDF header (corrupted or misnamed file)."
+                        .to_string(),
+                );
+            }
+        }
+        Err(err) => return error_doc(path_str.to_string(), "pdf", err),
+    }
+
+    // Run third-party `pdf-extract` on an isolated 8 MiB stack worker with a per-file timeout.
+    // On Windows, default OS threads have a 1 MiB stack and deeply nested PDFs can overflow or
+    // hang; isolating each PDF protects both stack depth and responsiveness.
     let path_owned = path.to_path_buf();
-    // Guard against panics in third-party PDF parser on malformed or encrypted files.
-    let extracted = std::panic::catch_unwind(move || pdf_extract::extract_text(&path_owned));
+    let (tx, rx) = mpsc::channel();
+    let spawn_res = std::thread::Builder::new()
+        .name("pdf-extract".to_string())
+        .stack_size(PDF_WORKER_STACK_BYTES)
+        .spawn(move || {
+            let outcome = catch_unwind(AssertUnwindSafe(move || {
+                pdf_extract::extract_text(&path_owned)
+            }));
+            let _ = tx.send(outcome);
+        });
+
+    let extracted = match spawn_res {
+        Ok(_) => match rx.recv_timeout(PER_PDF_EXTRACT_TIMEOUT) {
+            Ok(outcome) => outcome,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                return pdf_fallback_or_error(
+                    path,
+                    path_str,
+                    max_chars,
+                    "PDF text extraction timed out after 5s (complex or malformed PDF)."
+                        .to_string(),
+                );
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return pdf_fallback_or_error(
+                    path,
+                    path_str,
+                    max_chars,
+                    "PDF parser aborted while reading malformed or unsupported content."
+                        .to_string(),
+                );
+            }
+        },
+        Err(_) => catch_unwind(AssertUnwindSafe(|| pdf_extract::extract_text(path))),
+    };
+
     match extracted {
         Ok(Ok(raw)) => {
             let (cleaned, truncated) = normalize_and_cap(&raw, max_chars);
@@ -281,31 +360,40 @@ fn extract_pdf(path: &Path, path_str: &str, max_chars: usize) -> FsExtractedDocu
                 truncated,
             )
         }
-        Ok(Err(err)) => {
-            // Fall back to lightweight header literal peek for minimal/non-standard PDFs.
-            if let Ok(bytes) = read_bounded_bytes(path, 65_536) {
-                if let Some(fallback) = extract_pdf_literal_fallback(&bytes, max_chars) {
-                    return ok_doc(
-                        path_str.to_string(),
-                        Some("application/pdf".to_string()),
-                        "pdf_fallback",
-                        fallback,
-                        false,
-                    );
-                }
-            }
-            error_doc(
-                path_str.to_string(),
-                "pdf",
-                format!("PDF text extraction failed: {err}"),
-            )
-        }
-        Err(_) => error_doc(
-            path_str.to_string(),
-            "pdf",
+        Ok(Err(err)) => pdf_fallback_or_error(
+            path,
+            path_str,
+            max_chars,
+            format!("PDF text extraction failed: {err}"),
+        ),
+        Err(_) => pdf_fallback_or_error(
+            path,
+            path_str,
+            max_chars,
             "PDF parser encountered malformed or unsupported content.".to_string(),
         ),
     }
+}
+
+fn pdf_fallback_or_error(
+    path: &Path,
+    path_str: &str,
+    max_chars: usize,
+    error_message: String,
+) -> FsExtractedDocument {
+    // Fall back to lightweight header literal peek for minimal/non-standard PDFs.
+    if let Ok(bytes) = read_bounded_bytes(path, 65_536) {
+        if let Some(fallback) = extract_pdf_literal_fallback(&bytes, max_chars) {
+            return ok_doc(
+                path_str.to_string(),
+                Some("application/pdf".to_string()),
+                "pdf_fallback",
+                fallback,
+                false,
+            );
+        }
+    }
+    error_doc(path_str.to_string(), "pdf", error_message)
 }
 
 fn extract_ooxml(
@@ -688,6 +776,47 @@ mod tests {
             .contains("Lease Agreement for 42 Maple Street"));
         assert_eq!(res.documents[3].extraction_method, "vision_ocr");
         assert!(res.documents[3].text.as_deref().unwrap().contains("99441"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn skips_malformed_pdf_and_corrupt_docx_without_failing_batch() {
+        let base = std::env::temp_dir().join("dap-doc-extract-corrupt-test");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let corrupt_pdf = base.join("broken.pdf");
+        std::fs::write(&corrupt_pdf, b"NOT_A_REAL_PDF_\x00\xFF\xFE").unwrap();
+
+        let broken_pdf_header = base.join("malformed_body.pdf");
+        std::fs::write(&broken_pdf_header, b"%PDF-1.7\n\x00\xFFgarbage_xref_table").unwrap();
+
+        let corrupt_docx = base.join("corrupt.docx");
+        std::fs::write(&corrupt_docx, b"not a zip archive at all").unwrap();
+
+        let good_txt = base.join("healthy.txt");
+        std::fs::write(&good_txt, "Quarterly Budget Summary Q4 2026").unwrap();
+
+        let res = extract_text_batch(
+            &[corrupt_pdf, broken_pdf_header, corrupt_docx, good_txt],
+            Some(4_000),
+            Some(20_000),
+            None,
+            false,
+            None,
+        );
+
+        assert_eq!(res.documents.len(), 4);
+        assert!(res.documents[0].error.is_some());
+        assert!(res.documents[1].error.is_some());
+        assert!(res.documents[2].error.is_some());
+        assert!(res.documents[3].error.is_none());
+        assert!(res.documents[3]
+            .text
+            .as_deref()
+            .unwrap()
+            .contains("Quarterly Budget Summary"));
 
         let _ = std::fs::remove_dir_all(&base);
     }

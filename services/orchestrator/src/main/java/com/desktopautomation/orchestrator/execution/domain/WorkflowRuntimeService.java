@@ -967,9 +967,18 @@ public class WorkflowRuntimeService {
             summary.put("completedStepCount", getExecutedStepCount(checkpoint));
             summary.put("completedSteps", List.copyOf(stepsCompleted.keySet()));
             if (stepsCompleted.get("build_plan") instanceof Map<?, ?> planStep
-                    && planStep.get("result") instanceof Map<?, ?> planMap
-                    && planMap.get("summary") instanceof Map<?, ?> planSummary) {
-                summary.put("planSummary", planSummary);
+                    && planStep.get("result") instanceof Map<?, ?> planMap) {
+                if (planMap.get("summary") instanceof Map<?, ?> planSummary) {
+                    summary.put("planSummary", planSummary);
+                }
+                if (planMap.get("skipped") instanceof List<?> planSkipped
+                        && !planSkipped.isEmpty()) {
+                    summary.put("planSkipped", planSkipped);
+                }
+                if (planMap.get("warnings") instanceof List<?> planWarnings
+                        && !planWarnings.isEmpty()) {
+                    summary.put("planWarnings", planWarnings);
+                }
             }
             if (stepsCompleted.get("apply_plan") instanceof Map<?, ?> applyStep
                     && applyStep.get("result") instanceof Map<?, ?> applyResult) {

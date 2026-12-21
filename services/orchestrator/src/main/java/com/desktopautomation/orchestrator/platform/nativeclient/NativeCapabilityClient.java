@@ -86,9 +86,13 @@ public class NativeCapabilityClient {
 
         URI uri = resolveLoopbackUri("/native/v1/capabilities/invoke");
         String jsonBody = objectMapper.writeValueAsString(payload);
+        long effectiveTimeoutMs =
+                payload.timeoutMs() == null
+                        ? properties.requestTimeoutMs()
+                        : Math.max(properties.requestTimeoutMs(), payload.timeoutMs() + 5_000L);
         HttpRequest request =
                 HttpRequest.newBuilder(uri)
-                        .timeout(Duration.ofMillis(properties.requestTimeoutMs()))
+                        .timeout(Duration.ofMillis(effectiveTimeoutMs))
                         .header("Content-Type", "application/json")
                         .header(NATIVE_TOKEN_HEADER, properties.token())
                         .POST(HttpRequest.BodyPublishers.ofString(jsonBody))

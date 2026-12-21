@@ -221,6 +221,8 @@ export interface OrganizationPlan {
     duplicateBytesReclaimable?: number;
     lowConfidenceCount?: number;
     skippedActiveDownloads?: number;
+    skippedDueToErrorsCount?: number;
+    extractionSkippedCount?: number;
     ignoredCount?: number;
     redactedForAiCount?: number;
     renamedCount?: number;
@@ -244,8 +246,32 @@ export interface OrganizationPlan {
     path?: string;
     fileName?: string;
     code?: string;
+    reason?: string;
     message?: string;
   }>;
+}
+
+export interface OrganizationFailedMoveItem {
+  opId?: string;
+  fileName?: string;
+  sourcePath?: string;
+  destinationPath?: string;
+  error?: string;
+  reason?: string;
+}
+
+export interface OrganizationApplyResult {
+  verified?: boolean;
+  partialSuccess?: boolean;
+  movedCount?: number;
+  failedCount?: number;
+  skippedDueToErrorsCount?: number;
+  excludedCount?: number;
+  directoriesCreated?: number;
+  emptyDirectoriesRemoved?: number;
+  failedItems?: OrganizationFailedMoveItem[];
+  planSkipped?: OrganizationPlan["skipped"];
+  planWarnings?: OrganizationPlan["warnings"];
 }
 
 export interface ExecutionApprovalRecord {

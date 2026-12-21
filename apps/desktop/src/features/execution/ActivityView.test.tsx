@@ -167,4 +167,81 @@ describe("ActivityView layout modes", () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it("displays skipped files and extraction warnings on completed organizer runs", () => {
+    const exec: ExecutionResponse = {
+      ...makeExecution("exec_ai_org_1", 0),
+      workflowId: "ai-folder-organizer",
+      summary: {
+        applyResult: {
+          verified: true,
+          partialSuccess: true,
+          movedCount: 4,
+          failedCount: 1,
+          failedItems: [
+            {
+              fileName: "open_in_word.docx",
+              sourcePath: "C:\\Users\\alice\\Downloads\\open_in_word.docx",
+              reason: "File is in use by another process.",
+            },
+          ],
+        },
+        planSkipped: [
+          {
+            fileName: "locked_secret.pdf",
+            reasonCode: "FILE_READ_ERROR",
+            reasonText: "Skipped due to file read error: Access denied",
+          },
+        ],
+        planWarnings: [
+          {
+            code: "TEXT_EXTRACTION_SKIPPED",
+            fileName: "corrupt_scan.pdf",
+            message:
+              "Skipped deep text extraction for 'corrupt_scan.pdf' (malformed PDF); organized using filename & metadata.",
+          },
+        ],
+      },
+    };
+
+    render(
+      <MotionConfig reducedMotion="always">
+        <TooltipProvider>
+          <ActivityView
+            executions={[exec]}
+            activeExecution={exec}
+            events={[]}
+            journal={[]}
+            actionPending={false}
+            actionError={null}
+            onSelectExecution={vi.fn()}
+            onDecideApproval={vi.fn()}
+            onPause={vi.fn()}
+            onResume={vi.fn()}
+            onCancel={vi.fn()}
+            onUndo={vi.fn()}
+            onGoToWorkflows={vi.fn()}
+          />
+        </TooltipProvider>
+      </MotionConfig>,
+    );
+
+    expect(
+      screen.getByText(/1 file\(s\) skipped due to file lock or move error/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 file\(s\) skipped due to read\/access error/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 file\(s\) skipped deep text extraction/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Skipped Files & Run Notes/i));
+    expect(screen.getByText("open_in_word.docx")).toBeInTheDocument();
+    expect(
+      screen.getByText(/File is in use by another process/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("locked_secret.pdf")).toBeInTheDocument();
+    expect(screen.getByText("corrupt_scan.pdf")).toBeInTheDocument();
+  });
 });

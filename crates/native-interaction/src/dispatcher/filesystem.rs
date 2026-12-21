@@ -1,8 +1,9 @@
 use serde_json::json;
 
 use crate::contract::{
-    CapabilityInvokeRequest, FsExtractTextRequest, FsHashRequest, FsInspectRequest, FsMkdirRequest,
-    FsMoveRequest, FsPathRequest, FsScanRequest,
+    CapabilityErrorCode, CapabilityInvokeRequest, FsExtractTextRequest, FsExtractedDocument,
+    FsHashRequest, FsHashedItem, FsInspectRequest, FsInspectedItem, FsMkdirRequest, FsMoveRequest,
+    FsPathRequest, FsScanRequest,
 };
 use crate::dispatcher::{parse_args, to_json, CapabilityDispatcher, DispatchResult};
 use crate::scope::{
@@ -112,17 +113,37 @@ async fn fs_inspect(
         )));
     }
     let mut validated_paths = Vec::with_capacity(args.paths.len());
+    let mut skipped_items = Vec::new();
     for raw in &args.paths {
-        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+        match resolve_existing_scoped_path(raw, &roots) {
+            Ok(p) => validated_paths.push(p),
+            Err(err) if err.code == CapabilityErrorCode::UnsafeTargetRejected => return Err(err),
+            Err(err) => skipped_items.push(FsInspectedItem {
+                path: raw.clone(),
+                detected_mime: None,
+                detected_category: None,
+                extension_mismatch: false,
+                is_screenshot: false,
+                source_domain: None,
+                finder_tags: Vec::new(),
+                text_snippet: None,
+                error: Some(err.message),
+            }),
+        }
     }
     let read_provenance = args.read_provenance;
     let sniff_magic = args.sniff_magic_bytes;
     let read_snippet = args.read_text_snippet;
-    let items = dispatcher
-        .run_blocking(req.timeout_ms, move |a| {
-            Ok(a.fs_inspect(&validated_paths, read_provenance, sniff_magic, read_snippet))
-        })
-        .await?;
+    let mut items = if validated_paths.is_empty() {
+        Vec::new()
+    } else {
+        dispatcher
+            .run_blocking(req.timeout_ms, move |a| {
+                Ok(a.fs_inspect(&validated_paths, read_provenance, sniff_magic, read_snippet))
+            })
+            .await?
+    };
+    items.extend(skipped_items);
     Ok((json!({ "items": items }), None, true))
 }
 
@@ -138,15 +159,30 @@ async fn fs_hash(
         )));
     }
     let mut validated_paths = Vec::with_capacity(args.paths.len());
+    let mut skipped_hashes = Vec::new();
     for raw in &args.paths {
-        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+        match resolve_existing_scoped_path(raw, &roots) {
+            Ok(p) => validated_paths.push(p),
+            Err(err) if err.code == CapabilityErrorCode::UnsafeTargetRejected => return Err(err),
+            Err(err) => skipped_hashes.push(FsHashedItem {
+                path: raw.clone(),
+                sha256: None,
+                bytes_hashed: 0,
+                error: Some(err.message),
+            }),
+        }
     }
     let max_bytes = args.max_file_bytes;
-    let hashes = dispatcher
-        .run_blocking(req.timeout_ms, move |a| {
-            Ok(a.fs_hash(&validated_paths, max_bytes))
-        })
-        .await?;
+    let mut hashes = if validated_paths.is_empty() {
+        Vec::new()
+    } else {
+        dispatcher
+            .run_blocking(req.timeout_ms, move |a| {
+                Ok(a.fs_hash(&validated_paths, max_bytes))
+            })
+            .await?
+    };
+    hashes.extend(skipped_hashes);
     Ok((json!({ "hashes": hashes }), None, true))
 }
 
@@ -194,8 +230,21 @@ async fn fs_extract_text(
         )));
     }
     let mut validated_paths = Vec::with_capacity(args.paths.len());
+    let mut skipped_docs = Vec::new();
     for raw in &args.paths {
-        validated_paths.push(resolve_existing_scoped_path(raw, &roots)?);
+        match resolve_existing_scoped_path(raw, &roots) {
+            Ok(p) => validated_paths.push(p),
+            Err(err) if err.code == CapabilityErrorCode::UnsafeTargetRejected => return Err(err),
+            Err(err) => skipped_docs.push(FsExtractedDocument {
+                path: raw.clone(),
+                mime_type: None,
+                extraction_method: "skipped".to_string(),
+                text: None,
+                char_count: 0,
+                truncated: false,
+                error: Some(err.message),
+            }),
+        }
     }
     let max_chars_per_file = args.max_chars_per_file;
     let max_total_chars = args.max_total_chars;
@@ -203,17 +252,26 @@ async fn fs_extract_text(
     let enable_ocr = args.enable_ocr;
     // Allow generous timeout for multi-file PDF + OCR extraction if not explicitly provided.
     let timeout_ms = req.timeout_ms.or(Some(30_000));
-    let result = dispatcher
-        .run_blocking(timeout_ms, move |a| {
-            Ok(a.fs_extract_text(
-                &validated_paths,
-                max_chars_per_file,
-                max_total_chars,
-                max_file_bytes,
-                enable_ocr,
-            ))
-        })
-        .await?;
+    let mut result = if validated_paths.is_empty() {
+        crate::contract::FsExtractTextResult {
+            documents: Vec::new(),
+            total_chars_extracted: 0,
+            budget_exhausted: false,
+        }
+    } else {
+        dispatcher
+            .run_blocking(timeout_ms, move |a| {
+                Ok(a.fs_extract_text(
+                    &validated_paths,
+                    max_chars_per_file,
+                    max_total_chars,
+                    max_file_bytes,
+                    enable_ocr,
+                ))
+            })
+            .await?
+    };
+    result.documents.extend(skipped_docs);
     Ok((to_json(result)?, None, true))
 }
 
@@ -499,5 +557,75 @@ mod tests {
         assert!(with_env.join(".DS_Store").exists());
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn extract_text_skips_missing_file_in_batch_but_rejects_scope_escape() {
+        let base = std::env::temp_dir().join(format!(
+            "dap-extract-skip-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let outside = std::env::temp_dir().join(format!(
+            "dap-extract-outside-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let good = base.join("notes.txt");
+        let missing = base.join("vanished.pdf");
+        let escaped = outside.join("secret.txt");
+        std::fs::write(&good, "Valid document contents").unwrap();
+        std::fs::write(&escaped, "Outside scope").unwrap();
+
+        let dispatcher = CapabilityDispatcher::with_adapter(Arc::new(MockPlatformAdapter::new()));
+
+        // Missing file inside scope is skipped with per-file error while sibling succeeds.
+        let res = dispatcher
+            .invoke(fs_req(
+                "native.fs.extract_text@1",
+                &base,
+                json!({
+                    "paths": [good.to_string_lossy(), missing.to_string_lossy()],
+                    "enableOcr": false
+                }),
+            ))
+            .await;
+        assert_eq!(res.status, ResponseStatus::Ok);
+        let docs = res.result.unwrap()["documents"].as_array().unwrap().clone();
+        assert_eq!(docs.len(), 2);
+        assert!(docs
+            .iter()
+            .any(|d| d["error"].is_null()
+                && d["text"].as_str().unwrap_or("").contains("Valid document")));
+        assert!(docs
+            .iter()
+            .any(|d| d["error"].is_string() && d["extractionMethod"] == "skipped"));
+
+        // Out-of-scope path must still hard-fail with UnsafeTargetRejected.
+        let escape_res = dispatcher
+            .invoke(fs_req(
+                "native.fs.extract_text@1",
+                &base,
+                json!({
+                    "paths": [good.to_string_lossy(), escaped.to_string_lossy()],
+                    "enableOcr": false
+                }),
+            ))
+            .await;
+        assert_eq!(escape_res.status, ResponseStatus::Error);
+        assert_eq!(
+            escape_res.error.unwrap().code,
+            crate::contract::CapabilityErrorCode::UnsafeTargetRejected
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

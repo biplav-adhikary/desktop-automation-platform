@@ -13,4 +13,6 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"
+# Keep default `panic = "unwind"` so `std::panic::catch_unwind` isolates panics from
+# third-party file parsers (e.g. pdf-extract / zip) on malformed user files instead of
+# aborting the desktop host process.
