@@ -28,6 +28,9 @@ server:
 
 orchestrator:
   version: 1.0.0
+  lifecycle:
+    parent-pid: ${ORCHESTRATOR_PARENT_PID:-1}
+    watch-stdin: ${ORCHESTRATOR_WATCH_PARENT_STDIN:false}
   persistence:
     db-path: ${ORCHESTRATOR_DB_PATH:}
   workflows:
@@ -36,7 +39,7 @@ orchestrator:
     base-url: ${ORCHESTRATOR_NATIVE_URL:}
     token: ${ORCHESTRATOR_NATIVE_TOKEN:}
     connect-timeout-ms: 2000
-    request-timeout-ms: 15000
+    request-timeout-ms: 45000
   llm:
     log-prompts: ${ORCHESTRATOR_LLM_LOG_PROMPTS:false}
   security:

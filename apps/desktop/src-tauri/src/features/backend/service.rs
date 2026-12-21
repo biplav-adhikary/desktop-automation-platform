@@ -2,8 +2,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
+use native_interaction::platform::ChildProcessGuard;
 use tauri::{AppHandle, Emitter};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::Mutex;
 
 use crate::features::backend::client::OrchestratorHttpClient;
@@ -31,6 +32,11 @@ struct BackendRuntimeState {
     session_token: Option<String>,
     native_endpoint: Option<NativeServerEndpoint>,
     child: Option<Child>,
+    /// Kept open for the lifetime of the managed orchestrator; closing/dropping it (including on
+    /// sudden host crash) causes an immediate stdin EOF that triggers orchestrator self-shutdown.
+    child_stdin: Option<ChildStdin>,
+    /// OS-level child process lifetime guard (Win32 Job Object with KILL_ON_JOB_CLOSE on Windows).
+    child_guard: Option<ChildProcessGuard>,
     /// Incremented on every start/stop so stale background health-polling tasks exit cleanly.
     generation: u64,
 }
@@ -274,6 +280,8 @@ impl BackendLifecycleService {
         state.base_url = Some(validated_url);
         state.session_token = token;
         state.child = None;
+        state.child_stdin = None;
+        state.child_guard = None;
         state.snapshot = BackendStatusSnapshot {
             state: BackendLifecycleState::Starting,
             port: Some(port),
@@ -329,7 +337,9 @@ impl BackendLifecycleService {
                 self.diagnostics.orchestrator_log_file(),
             )
             .env("ORCHESTRATOR_LOG_LEVEL_ROOT", root_level)
-            .env("ORCHESTRATOR_LOG_LEVEL_APP", app_level);
+            .env("ORCHESTRATOR_LOG_LEVEL_APP", app_level)
+            .env("ORCHESTRATOR_PARENT_PID", std::process::id().to_string())
+            .env("ORCHESTRATOR_WATCH_PARENT_STDIN", "true");
 
         if let Some(workflows_dir) = resolve_workflows_dir(app) {
             command.env("ORCHESTRATOR_WORKFLOWS_DIR", workflows_dir);
@@ -341,7 +351,7 @@ impl BackendLifecycleService {
                 .env("ORCHESTRATOR_NATIVE_TOKEN", &native.token);
         }
 
-        command.stdin(Stdio::null()).kill_on_drop(true);
+        command.stdin(Stdio::piped()).kill_on_drop(true);
         configure_child_stdio(&mut command, &self.diagnostics);
 
         self.diagnostics.log_info(
@@ -351,15 +361,33 @@ impl BackendLifecycleService {
             ),
         );
 
-        let child = command.spawn().map_err(|err| {
+        let mut child = command.spawn().map_err(|err| {
             format!("Failed to launch orchestrator backend using {launch_description}: {err}")
         })?;
+        let child_stdin = child.stdin.take();
+        let child_guard = match child.id() {
+            Some(pid) => match ChildProcessGuard::attach(pid) {
+                Ok(guard) => Some(guard),
+                Err(err) => {
+                    self.diagnostics.log_warn(
+                        "backend",
+                        &format!(
+                            "Could not attach OS child process guard to orchestrator PID {pid} (parent-death stdin/PID watchdog remains active): {err}"
+                        ),
+                    );
+                    None
+                }
+            },
+            None => None,
+        };
 
         let mut state = self.state.lock().await;
         state.generation += 1;
         state.base_url = Some(format!("http://127.0.0.1:{port}"));
         state.session_token = Some(session_token);
         state.child = Some(child);
+        state.child_stdin = child_stdin;
+        state.child_guard = child_guard;
         state.snapshot = BackendStatusSnapshot {
             state: BackendLifecycleState::Starting,
             port: Some(port),
@@ -372,13 +400,24 @@ impl BackendLifecycleService {
     }
 
     async fn stop_child_process(&self) {
-        let child_opt = self.state.lock().await.child.take();
+        let (child_opt, child_stdin, _child_guard) = {
+            let mut state = self.state.lock().await;
+            (
+                state.child.take(),
+                state.child_stdin.take(),
+                state.child_guard.take(),
+            )
+        };
+        // Close the parent-death stdin pipe first so the orchestrator can start shutting down immediately.
+        drop(child_stdin);
+
         if let Some(mut child) = child_opt {
             if let Ok(None) = child.try_wait() {
                 let _ = child.start_kill();
                 let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
             }
         }
+        // `_child_guard` drops here at the end of scope, closing the Windows Job Object last.
     }
 
     async fn monitor_loop(self: Arc<Self>, app: AppHandle, expected_generation: u64) {

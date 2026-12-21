@@ -1,10 +1,12 @@
 pub mod biometrics;
 mod capture;
+pub mod chrome;
 pub mod feedback;
 pub mod fs;
 mod input;
 pub mod ocr;
 pub mod permissions;
+pub mod process;
 pub mod provenance;
 pub mod shell;
 mod uia;

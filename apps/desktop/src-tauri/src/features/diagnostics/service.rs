@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
 use tauri::menu::CheckMenuItem;
+#[cfg(target_os = "macos")]
 use tauri::Wry;
 
 use crate::features::diagnostics::models::{DiagnosticsConfig, DiagnosticsStatus};
@@ -25,6 +27,7 @@ pub struct DiagnosticsService {
     config_file: PathBuf,
     diagnostic_enabled: AtomicBool,
     file_lock: Mutex<()>,
+    #[cfg(target_os = "macos")]
     menu_check_item: Mutex<Option<CheckMenuItem<Wry>>>,
 }
 
@@ -49,6 +52,7 @@ impl DiagnosticsService {
             config_file,
             diagnostic_enabled: AtomicBool::new(initial_enabled),
             file_lock: Mutex::new(()),
+            #[cfg(target_os = "macos")]
             menu_check_item: Mutex::new(None),
         }
     }
@@ -77,6 +81,7 @@ impl DiagnosticsService {
 
     /// Registers the native `Help -> Collect Diagnostic Logs` check menu item so toggling
     /// from Settings keeps the macOS menu bar checkmark synchronized.
+    #[cfg(target_os = "macos")]
     pub fn register_menu_check_item(&self, item: CheckMenuItem<Wry>) {
         if let Ok(mut guard) = self.menu_check_item.lock() {
             *guard = Some(item);
@@ -108,6 +113,7 @@ impl DiagnosticsService {
             },
         )?;
 
+        #[cfg(target_os = "macos")]
         if let Ok(guard) = self.menu_check_item.lock() {
             if let Some(item) = guard.as_ref() {
                 let _ = item.set_checked(enabled);

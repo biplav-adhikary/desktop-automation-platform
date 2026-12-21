@@ -208,6 +208,47 @@ pub fn windows_known_user_folders() -> Vec<(String, PathBuf)> {
     windows::shell::known_user_folders()
 }
 
+/// Converts an `(r, g, b)` color triple to a Win32 GDI/DWM `COLORREF` (`0x00BBGGRR`).
+pub const fn rgb_to_colorref(r: u8, g: u8, b: u8) -> u32 {
+    ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
+}
+
+/// Applies Deskflow's dark or light titlebar styling to a native Windows HWND via DWM while
+/// keeping native OS caption buttons and Windows 11 Snap Layouts intact.
+#[cfg(target_os = "windows")]
+pub fn apply_windows_titlebar_theme(raw_hwnd: isize, dark: bool) {
+    windows::chrome::apply_titlebar_theme(raw_hwnd, dark);
+}
+
+/// Platform-neutral guard that binds a spawned child process (such as the local orchestrator)
+/// to the lifetime of the host desktop process.
+///
+/// On Windows, this owns a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` so the kernel
+/// immediately terminates the child process if Deskflow crashes or is force-closed. On other
+/// platforms it is a lightweight no-op because parent-death detection is enforced via the
+/// parent-bound stdin pipe and `ORCHESTRATOR_PARENT_PID` watchdog.
+pub struct ChildProcessGuard {
+    #[cfg(target_os = "windows")]
+    _windows_guard: windows::process::WindowsChildProcessGuard,
+}
+
+impl ChildProcessGuard {
+    pub fn attach(child_pid: u32) -> Result<Self, String> {
+        #[cfg(target_os = "windows")]
+        {
+            let guard = windows::process::WindowsChildProcessGuard::attach(child_pid)?;
+            Ok(Self {
+                _windows_guard: guard,
+            })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = child_pid;
+            Ok(Self {})
+        }
+    }
+}
+
 /// Plays a short platform capture shutter sound in the background when supported.
 pub fn play_capture_sound() {
     #[cfg(target_os = "macos")]
@@ -270,7 +311,7 @@ pub fn clear_screen_edge_flash_on_main_thread(generation: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::PermissionSettingsKind;
+    use super::{rgb_to_colorref, PermissionSettingsKind};
 
     #[test]
     fn deserializes_closed_permission_settings_allowlist() {
@@ -279,5 +320,13 @@ mod tests {
         assert_eq!(ax, PermissionSettingsKind::Accessibility);
         assert_eq!(sr, PermissionSettingsKind::ScreenRecording);
         assert!(serde_json::from_str::<PermissionSettingsKind>("\"file:///etc/passwd\"").is_err());
+    }
+
+    #[test]
+    fn converts_rgb_tokens_to_win32_bgr_colorref() {
+        // Dark --bg-app (#0b0c0f) -> 0x000f0c0b
+        assert_eq!(rgb_to_colorref(0x0b, 0x0c, 0x0f), 0x000f_0c0b);
+        // Light --bg-app (#eceff5) -> 0x00f5efec
+        assert_eq!(rgb_to_colorref(0xec, 0xef, 0xf5), 0x00f5_efec);
     }
 }
