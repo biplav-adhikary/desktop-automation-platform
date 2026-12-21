@@ -107,7 +107,7 @@ export function SettingsView({
       </section>
 
       {/* Diagnostic Logging & Local Log Files */}
-      <DiagnosticsSection />
+      <DiagnosticsSection platformHint={platformHint} />
     </div>
   );
 }

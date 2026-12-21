@@ -1,5 +1,6 @@
 import {
   Activity,
+  FolderOpen,
   LayoutGrid,
   Moon,
   PanelLeft,
@@ -42,6 +43,7 @@ export interface CommandPaletteProps {
   onToggleTheme: () => void;
   onToggleSidebar: () => void;
   onCheckHealth: () => void;
+  onOpenLogsFolder?: () => void;
   onReplayOnboarding: () => void;
 }
 
@@ -57,6 +59,7 @@ export function CommandPalette({
   onToggleTheme,
   onToggleSidebar,
   onCheckHealth,
+  onOpenLogsFolder,
   onReplayOnboarding,
 }: CommandPaletteProps) {
   const platform = getPlatformInfo();
@@ -193,6 +196,17 @@ export function CommandPalette({
                   Check Backend Health
                 </span>
               </CommandItem>
+              {onOpenLogsFolder && (
+                <CommandItem
+                  value="Open Logs Folder Diagnostic Logs"
+                  onSelect={() => runAndClose(onOpenLogsFolder)}
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderOpen className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    Open Logs Folder
+                  </span>
+                </CommandItem>
+              )}
               <CommandItem
                 value="Replay Welcome Onboarding Tour"
                 onSelect={() => runAndClose(onReplayOnboarding)}

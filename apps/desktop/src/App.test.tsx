@@ -322,6 +322,12 @@ describe("App", () => {
     });
 
     vi.spyOn(backendClient, "isTauriRuntime").mockReturnValue(true);
+    const setWindowThemeSpy = vi
+      .spyOn(backendClient, "setWindowTheme")
+      .mockResolvedValue(undefined);
+    const openLogsSpy = vi
+      .spyOn(backendClient, "openLogsFolder")
+      .mockResolvedValue(undefined);
     vi.spyOn(backendClient, "getBackendStatus").mockResolvedValue({
       state: "Healthy",
       port: 18080,
@@ -401,11 +407,18 @@ describe("App", () => {
       screen.getByText("Cross-Window Compare & Decide"),
     ).toBeInTheDocument();
 
-    // ⌘K opens the Command Palette
+    // Native window chrome syncs immediately with the active theme
+    expect(setWindowThemeSpy).toHaveBeenCalledWith("dark");
+
+    // ⌘K opens the Command Palette and exposes Open Logs Folder
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(
       await screen.findByPlaceholderText(/Search workflows, runs, or actions/i),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Open Logs Folder"));
+    await waitFor(() => {
+      expect(openLogsSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("allows replaying onboarding from Settings", async () => {

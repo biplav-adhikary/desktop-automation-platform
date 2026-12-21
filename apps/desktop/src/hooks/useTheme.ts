@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isTauriRuntime, setWindowTheme } from "@/api/backendClient";
 import { useAppStore } from "@/stores/useAppStore";
 
 export type ThemePreference = "dark" | "light" | "system";
@@ -37,6 +38,12 @@ export function useTheme() {
     const root = document.documentElement;
     root.classList.remove("dark", "light");
     root.classList.add(resolvedTheme);
+
+    if (isTauriRuntime()) {
+      void setWindowTheme(resolvedTheme).catch(() => {
+        // Best-effort native titlebar sync; keep UI theme responsive even if IPC is unavailable.
+      });
+    }
   }, [resolvedTheme]);
 
   const toggleTheme = useCallback(() => {
