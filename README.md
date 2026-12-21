@@ -14,6 +14,39 @@
 
 [User Guide](./docs/user-guide.md) · [Architecture](./docs/high-level-architecture.md) · [Developer & Packaging Guide](./docs/development-guide.md) · [Engineering Highlights](./docs/engineering-highlights.md) · [ADRs](./docs/decisions/) · [Releases](https://github.com/biplav-adhikary/desktop-automation-platform/releases)
 
+<p>
+  <img src="./docs/assets/screenshots/workflows-home.webp" alt="Deskflow Workflows Home showing AI-Powered and Rule-Based workflow cards" width="840" />
+</p>
+
+<details>
+<summary><strong>More screenshots</strong> — Guided Setup, Activity History &amp; Comparison Studio</summary>
+
+<br />
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/assets/screenshots/compare-wizard.webp" alt="Guided 3-step workflow configuration with disclosure consent and Touch ID unlock" width="100%" />
+      <br />
+      <sub><strong>Guided Workflow Setup</strong> — 3-step wizard with disclosure consent &amp; Touch ID unlock</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/assets/screenshots/activity-runs.webp" alt="Activity and run history view with embedded versioned report and Privacy Shield status" width="100%" />
+      <br />
+      <sub><strong>Activity &amp; Run History</strong> — Live execution log, verified sources &amp; Privacy Shield</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="./docs/assets/screenshots/comparison-studio.webp" alt="Full-screen Comparison Studio rendering sandboxed pure HTML and CSS with split follow-up Q&A" width="760" />
+      <br />
+      <sub><strong>Comparison Studio</strong> — Full-screen sandboxed HTML+CSS report with versioned split Q&amp;A</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
+
 </div>
 
 ---
