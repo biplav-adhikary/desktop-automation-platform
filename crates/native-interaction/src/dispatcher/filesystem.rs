@@ -275,11 +275,23 @@ mod tests {
         std::fs::write(&partial_dl, b"partial-bytes").unwrap();
         std::fs::write(&secret, b"top-secret").unwrap();
 
-        #[cfg(unix)]
-        {
+        let symlink_created = {
             let link_path = base.join("escape_link.txt");
-            std::os::unix::fs::symlink(&secret, &link_path).unwrap();
-        }
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(&secret, &link_path).unwrap();
+                true
+            }
+            #[cfg(windows)]
+            {
+                std::os::windows::fs::symlink_file(&secret, &link_path).is_ok()
+            }
+            #[cfg(not(any(unix, windows)))]
+            {
+                let _ = link_path;
+                false
+            }
+        };
 
         // 1. Scan directory -> skips escaping symlink, flags .crdownload
         let scan_res = dispatcher
@@ -288,7 +300,7 @@ mod tests {
         assert_eq!(scan_res.status, ResponseStatus::Ok);
         assert!(scan_res.untrusted_data);
         let scan_val = scan_res.result.unwrap();
-        assert_eq!(scan_val["skippedCount"], 1);
+        assert_eq!(scan_val["skippedCount"], usize::from(symlink_created));
         let entries = scan_val["entries"].as_array().unwrap();
         let partial = entries
             .iter()
