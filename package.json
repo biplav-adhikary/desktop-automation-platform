@@ -1,6 +1,6 @@
 {
   "name": "desktop-automation-platform",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Deskflow — open-source, local-first desktop automation platform",
   "packageManager": "pnpm@12.26.0",

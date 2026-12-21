@@ -66,7 +66,7 @@ class HealthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.service").value("desktop-automation-orchestrator"))
-                .andExpect(jsonPath("$.version").value("1.0.0"))
+                .andExpect(jsonPath("$.version").value("1.0.1"))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty());
     }
 }
