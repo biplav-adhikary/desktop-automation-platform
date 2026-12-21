@@ -50,31 +50,20 @@ pub fn build_app_menu(
         .item(&open_logs_item)
         .build()?;
 
-    let builder = MenuBuilder::new(app);
+    let app_menu = SubmenuBuilder::new(app, "Deskflow")
+        .about(None)
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
 
-    #[cfg(target_os = "macos")]
-    let builder = {
-        let app_menu = SubmenuBuilder::new(app, "Deskflow")
-            .about(None)
-            .separator()
-            .services()
-            .separator()
-            .hide()
-            .hide_others()
-            .show_all()
-            .separator()
-            .quit()
-            .build()?;
-        builder.item(&app_menu)
-    };
-
-    #[cfg(not(target_os = "macos"))]
-    let builder = {
-        let file_menu = SubmenuBuilder::new(app, "File").quit().build()?;
-        builder.item(&file_menu)
-    };
-
-    builder
+    MenuBuilder::new(app)
+        .item(&app_menu)
         .item(&edit_menu)
         .item(&window_menu)
         .item(&help_menu)
