@@ -19,6 +19,7 @@ import {
   useCheckHealthMutation,
   useEngineStatusQuery,
   useInterruptControlLockMutation,
+  useOpenLogsFolderMutation,
   useRestartBackendMutation,
 } from "@/hooks/queries/useSystemQueries";
 import {
@@ -158,12 +159,19 @@ export function App() {
   ]);
 
   const backendHealthy = tauriAvailable && backendStatus?.state === "Healthy";
+  const backendStarting =
+    tauriAvailable &&
+    (backendStatus === null || backendStatus.state === "Starting");
 
   // Server/IPC queries via TanStack Query
   const engineStatusQuery = useEngineStatusQuery(
     backendHealthy && !isFixtureMode,
   );
   const workflowsQuery = useWorkflowsQuery(backendHealthy && !isFixtureMode);
+  const workflowsLoading =
+    backendStarting ||
+    workflowsQuery.isLoading ||
+    (backendHealthy && workflowsQuery.isPending);
   const suggestedFoldersQuery = useSuggestedFoldersQuery(
     backendHealthy && !isFixtureMode,
   );
@@ -200,6 +208,7 @@ export function App() {
 
   // Mutations with automatic TanStack Query cache invalidation
   const checkHealthMutation = useCheckHealthMutation();
+  const openLogsFolderMutation = useOpenLogsFolderMutation();
   const restartBackendMutation = useRestartBackendMutation();
   const interruptLockMutation = useInterruptControlLockMutation();
   const startExecutionMutation = useStartExecutionMutation();
@@ -278,7 +287,10 @@ export function App() {
         {activeView === "home" && (
           <WorkflowHomeView
             workflows={workflows}
-            loading={workflowsQuery.isLoading}
+            loading={workflowsLoading}
+            backendState={backendStatus?.state ?? null}
+            backendError={backendStatus?.error ?? backendIpcError}
+            restartingBackend={restartBackendMutation.isPending}
             error={
               workflowsQuery.error instanceof Error
                 ? workflowsQuery.error.message
@@ -289,6 +301,7 @@ export function App() {
               void workflowsQuery.refetch();
               void executionsQuery.refetch();
             }}
+            onRestartBackend={() => restartBackendMutation.mutate()}
           />
         )}
 
@@ -429,6 +442,9 @@ export function App() {
         onToggleTheme={toggleTheme}
         onToggleSidebar={toggleSidebar}
         onCheckHealth={() => checkHealthMutation.mutate()}
+        onOpenLogsFolder={
+          tauriAvailable ? () => openLogsFolderMutation.mutate() : undefined
+        }
         onReplayOnboarding={replayOnboarding}
       />
     </ModelConfigProvider>

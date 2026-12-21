@@ -135,6 +135,60 @@
   box-shadow: var(--shadow-card-hover);
 }
 
+/* Curated React Bits: ShinyText & Bento Shimmer Skeletons */
+@keyframes dap-shiny-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+.dap-shiny-text {
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(
+    115deg,
+    var(--text-secondary) 28%,
+    var(--text-primary) 48%,
+    var(--accent-primary-hover) 52%,
+    var(--text-secondary) 72%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: dap-shiny-sweep 2.4s linear infinite;
+}
+
+@keyframes dap-shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.dap-shimmer-surface {
+  position: relative;
+  overflow: hidden;
+}
+
+.dap-shimmer-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    var(--spotlight-color) 50%,
+    transparent 80%
+  );
+  animation: dap-shimmer-slide 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dap-aurora-blob {
     animation: none !important;
@@ -148,6 +202,17 @@
   }
 
   .dap-spotlight-card::before {
+    display: none;
+  }
+
+  .dap-shiny-text {
+    animation: none !important;
+    background: none !important;
+    color: var(--text-primary) !important;
+  }
+
+  .dap-shimmer-surface::after {
+    animation: none !important;
     display: none;
   }
 }

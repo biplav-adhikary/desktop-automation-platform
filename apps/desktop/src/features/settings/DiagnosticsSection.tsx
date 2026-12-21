@@ -13,10 +13,16 @@ import {
   useOpenLogsFolderMutation,
   useSetDiagnosticLoggingMutation,
 } from "@/hooks/queries/useSystemQueries";
+import { getPlatformInfo } from "@/lib/platform";
 import { queryKeys } from "@/lib/queryClient";
 
-export function DiagnosticsSection() {
+export interface DiagnosticsSectionProps {
+  platformHint?: string | null;
+}
+
+export function DiagnosticsSection({ platformHint }: DiagnosticsSectionProps) {
   const tauriAvailable = isTauriRuntime();
+  const platform = getPlatformInfo(platformHint);
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -97,11 +103,27 @@ export function DiagnosticsSection() {
             <span className="font-medium text-[var(--text-primary)]">
               Info &amp; Debug
             </span>{" "}
-            logs live without restarting (also available in{" "}
-            <span className="font-medium text-[var(--text-primary)]">
-              Help → Collect Diagnostic Logs
-            </span>
-            ). API keys and secrets are never logged.
+            logs live without restarting
+            {platform.isMac ? (
+              <>
+                {" "}
+                (also available in{" "}
+                <span className="font-medium text-[var(--text-primary)]">
+                  Help → Collect Diagnostic Logs
+                </span>
+                )
+              </>
+            ) : (
+              <>
+                {" "}
+                (logs folder is also available via{" "}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {platform.shortcutKey("K")} → Open Logs Folder
+                </span>
+                )
+              </>
+            )}
+            . API keys and secrets are never logged.
           </p>
         </div>
 

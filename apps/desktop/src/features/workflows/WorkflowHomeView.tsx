@@ -2,13 +2,16 @@ import { motion } from "motion/react";
 import {
   AlertCircle,
   ArrowRight,
+  Cpu,
   LayoutGrid,
   RefreshCw,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
 import { useMemo } from "react";
+import type { BackendLifecycleState } from "@/api/backendClient";
 import type { ExecutionResponse, WorkflowSummary } from "@/api/workflowClient";
+import { ShinyText } from "@/components/effects/ShinyText";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import {
@@ -24,17 +27,25 @@ import { WorkflowWidgetCard } from "./WorkflowWidgetCard";
 export interface WorkflowHomeViewProps {
   workflows: WorkflowSummary[];
   loading: boolean;
+  backendState?: BackendLifecycleState | null;
+  backendError?: string | null;
+  restartingBackend?: boolean;
   error: string | null;
   executions: ExecutionResponse[];
   onRefresh: () => void;
+  onRestartBackend?: () => void;
 }
 
 export function WorkflowHomeView({
   workflows,
   loading,
+  backendState = null,
+  backendError = null,
+  restartingBackend = false,
   error,
   executions,
   onRefresh,
+  onRestartBackend,
 }: WorkflowHomeViewProps) {
   const modeFilter = useAppStore((s) => s.modeFilter);
   const categoryFilter = useAppStore((s) => s.categoryFilter);
@@ -318,44 +329,137 @@ export function WorkflowHomeView({
         </div>
       )}
 
-      {/* Loading Skeletons */}
+      {/* Startup & Catalogue Loading State (React Bits ShinyText + Bento Shimmer Skeletons) */}
       {loading && workflows.length === 0 && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
-          {[0, 1].map((idx) => (
-            <div
-              key={idx}
-              className="h-[320px] animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-            >
-              <div className="h-48 rounded-xl bg-[var(--bg-canvas)]" />
-              <div className="mt-4 h-4 w-1/2 rounded bg-[var(--bg-canvas)]" />
-              <div className="mt-2 h-3 w-4/5 rounded bg-[var(--bg-canvas)]" />
+        <div role="status" aria-live="polite" className="space-y-5">
+          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-4 shadow-[var(--shadow-card)]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-primary-hover)]">
+                  <Cpu className="h-4 w-4" />
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5"
+                  >
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent-primary)] opacity-70" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)]" />
+                  </span>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold">
+                    <ShinyText
+                      text={
+                        backendState === "Healthy"
+                          ? "Loading workflow catalogue…"
+                          : "Starting Deskflow engine…"
+                      }
+                    />
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {backendState === "Healthy"
+                      ? "Syncing installed workflow packages and local capabilities."
+                      : "Initializing the local loopback orchestrator — workflows will appear automatically."}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-muted)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+                127.0.0.1 · Local
+              </span>
             </div>
-          ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+            {[0, 1, 2].map((idx) => (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: idx * 0.06 }}
+                className="dap-shimmer-surface h-[320px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-card)]"
+              >
+                <div className="h-44 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]" />
+                <div className="mt-4 flex items-center gap-2">
+                  <div className="h-4 w-20 rounded-full bg-[var(--bg-canvas)]" />
+                  <div className="h-4 w-16 rounded-full bg-[var(--bg-canvas)]" />
+                </div>
+                <div className="mt-3 h-4 w-2/3 rounded bg-[var(--bg-canvas)]" />
+                <div className="mt-2 h-3 w-5/6 rounded bg-[var(--bg-canvas)]" />
+              </motion.div>
+            ))}
+          </div>
         </div>
       )}
 
-      {/* Empty State */}
-      {!loading && workflows.length === 0 && !error && (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-16 text-center">
-          <SlidersHorizontal className="mb-3 h-7 w-7 text-[var(--text-muted)]" />
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            No workflows available yet
-          </h2>
-          <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
-            Once the local orchestrator finishes starting, installed workflow
-            packages will appear here automatically.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-4"
-            onClick={onRefresh}
+      {/* Backend Unavailable / Startup Failed Recovery State */}
+      {!loading &&
+        workflows.length === 0 &&
+        !error &&
+        (backendState === "Error" || backendState === "Unhealthy") && (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center rounded-2xl border border-[color-mix(in_srgb,var(--status-danger)_32%,transparent)] bg-[var(--bg-surface)] px-6 py-14 text-center shadow-[var(--shadow-card)]"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh Catalogue
-          </Button>
-        </div>
-      )}
+            <AlertCircle className="mb-3 h-7 w-7 text-[var(--status-danger)]" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Local engine didn&apos;t finish starting
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+              {backendError ||
+                "The local Deskflow orchestrator is not responding yet. Restart the engine or check System diagnostics."}
+            </p>
+            <div className="mt-4 flex items-center gap-2">
+              {onRestartBackend && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={restartingBackend}
+                  onClick={onRestartBackend}
+                >
+                  <RefreshCw
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      restartingBackend && "animate-spin",
+                    )}
+                  />
+                  {restartingBackend
+                    ? "Restarting Engine…"
+                    : "Restart Local Engine"}
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={onRefresh}>
+                Retry
+              </Button>
+            </div>
+          </div>
+        )}
+
+      {/* Empty State */}
+      {!loading &&
+        workflows.length === 0 &&
+        !error &&
+        backendState !== "Error" &&
+        backendState !== "Unhealthy" && (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-16 text-center">
+            <SlidersHorizontal className="mb-3 h-7 w-7 text-[var(--text-muted)]" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              No workflows available yet
+            </h2>
+            <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
+              Once the local orchestrator finishes starting, installed workflow
+              packages will appear here automatically.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-4"
+              onClick={onRefresh}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh Catalogue
+            </Button>
+          </div>
+        )}
 
       {/* Filtered Empty State */}
       {!loading && workflows.length > 0 && filteredWorkflows.length === 0 && (

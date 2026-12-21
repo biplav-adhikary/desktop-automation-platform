@@ -141,6 +141,10 @@ export async function openLogsFolder(): Promise<void> {
   return invoke<void>("open_logs_folder");
 }
 
+export async function setWindowTheme(theme: "dark" | "light"): Promise<void> {
+  return invoke<void>("set_window_theme", { theme });
+}
+
 export async function listObservableWindows(): Promise<
   ObservableWindowSummary[]
 > {

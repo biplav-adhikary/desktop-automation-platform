@@ -125,4 +125,50 @@ describe("WorkflowHomeView mode and category filters", () => {
     expect(screen.getByText("Smart Workspace Organizer")).toBeInTheDocument();
     expect(screen.getByText("AI Folder Organizer")).toBeInTheDocument();
   });
+
+  it("shows the startup loading animation while the local engine is booting instead of flashing an empty state", () => {
+    render(
+      <WorkflowHomeView
+        workflows={[]}
+        loading={true}
+        backendState="Starting"
+        error={null}
+        executions={[]}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByText("Starting Deskflow engine…")).toBeInTheDocument();
+    expect(screen.queryByText("No workflows available yet")).toBeNull();
+  });
+
+  it("shows an engine recovery card with Restart action when backend startup fails", () => {
+    const onRestart = vi.fn();
+    render(
+      <WorkflowHomeView
+        workflows={[]}
+        loading={false}
+        backendState="Error"
+        backendError="Orchestrator exited unexpectedly"
+        error={null}
+        executions={[]}
+        onRefresh={vi.fn()}
+        onRestartBackend={onRestart}
+      />,
+    );
+
+    expect(
+      screen.getByText("Local engine didn't finish starting"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Orchestrator exited unexpectedly"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No workflows available yet")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Restart Local Engine/i }),
+    );
+    expect(onRestart).toHaveBeenCalledTimes(1);
+  });
 });
