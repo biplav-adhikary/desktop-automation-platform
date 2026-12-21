@@ -7,10 +7,9 @@ use windows::Win32::Graphics::Gdi::{
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC,
     SRCCOPY,
 };
-use windows::Win32::Storage::Xps::PrintWindow;
+use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, GetWindowRect, PRINT_WINDOW_FLAGS, PW_RENDERFULLCONTENT, SM_CXSCREEN,
-    SM_CYSCREEN,
+    GetSystemMetrics, GetWindowRect, PW_RENDERFULLCONTENT, SM_CXSCREEN, SM_CYSCREEN,
 };
 
 use crate::contract::{
@@ -204,7 +203,7 @@ unsafe fn read_bitmap_rgba(
     }
 
     // Convert BGRA -> opaque RGBA.
-    for px in buffer.chunks_exact_mut(4) {
+    for px in buffer.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
         px[3] = 255;
     }
